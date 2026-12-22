@@ -6,7 +6,7 @@ Fork of [jfh24/EDMW-Mod-Studio](https://github.com/jfh24/EDMW-Mod-Studio) by Jos
 ## Working rules
 
 - State openly when Claude made a change: keep the `Co-Authored-By: Claude` trailer in commits and the attribution line in pull requests, and mention it in release notes.
-- Work on a feature branch. Commit, push, open pull requests and publish releases only when asked.
+- Work directly on `main`; do not create other branches or extra repositories. Commit, push, open pull requests and publish releases only when asked.
 - The GitHub Actions workflow stays in this fork (not in upstream pull requests) and is started manually only, never on push.
 - Do not put a version number in `README.md`. There is no changelog.
 - Never commit game files or a modified `Empires_DMW.exe`, and never change the user's game executable on disk.
@@ -25,13 +25,25 @@ Fork of [jfh24/EDMW-Mod-Studio](https://github.com/jfh24/EDMW-Mod-Studio) by Jos
   `gh workflow run build.yml --repo ottelo9/EDMW-Mod-Studio --ref <branch>`; add `-f release_tag=vX.Y.Z` only to publish a release.
 - `"EDMW Mod Studio.exe" --self-test` checks the core features. It needs the real native binaries; placeholders fail with "The embedded generator is not a valid Windows DLL".
 - `Program.cs` lists more `--verify-...` checks. The settings dialog size and controls are asserted in `UI/LanExportIntegrationVerification.cs`; update it with the dialog.
-- `--verify-online-ui` currently fails at "Cancel stays inside its parent" (friend picker). The cause has not been investigated.
+- `--verify-unit-effects` fails while serializing `Outputs.Stat`, also in version 1.4.1. The cause has not been investigated.
 - For a release, set `<Version>` in all three `.csproj` files and the version in `THIRD-PARTY-NOTICES.md`.
 
 ## WinForms pitfalls
 
 - Layout events can fire in the `MainForm` constructor before the form handle exists. Call `BeginInvoke` on the control whose handle was checked, not on the form.
 - The map toolbar switches to compact mode below 1760 px; check it when changing the default window size (1500x900) or adding buttons.
+
+## Display scaling
+
+- Fonts are in points and grow with the Windows scaling; all other sizes are written in pixels for 100 %. `MedievalTheme.ApplyDisplayScale` scales a finished control tree once. `MedievalDialogFrame.Apply` and `MedievalDialog.Show` call it; a dialog without them has to call it before `ShowDialog`.
+- Controls created later need `MedievalTheme.ScaleAdded` right after they are added. Sizes set at runtime use `ScaleOf(control)`, which is 1 until the surroundings have been scaled.
+- `MedievalTheme.VerificationScale` simulates another scaling. Check 100, 125 and 150 %; at 150 % a 1920 pixel wide screen has little room.
+
+## Updates
+
+- `Networking/AppUpdater.cs` reads the latest release of this fork. The asset must be named `EDMW.Mod.Studio.exe`, and its GitHub `digest` (SHA-256) and size are checked. The tag must be `vX.Y.Z` and match `<Version>`.
+- A running single-file executable cannot replace itself, so the downloaded one is started with `--apply-update <old exe> <process id>`. Changing these arguments breaks updates from older versions.
+- Nothing is downloaded without a click. Development builds only open the release page.
 
 ## Starting the game
 

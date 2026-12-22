@@ -131,7 +131,7 @@ internal sealed class MedievalChoiceSelector : UserControl
     private Size Arrange(int availableWidth, bool apply)
     {
         availableWidth = Math.Max(30, availableWidth);
-        var scale = DeviceDpi / 96f;
+        var scale = MedievalTheme.DisplayScale;
         var gap = Math.Max((int)Math.Round(4 * scale), Font.Height / 3);
         var height = Math.Max((int)Math.Round((ShowItemText ? 28 : 42) * scale),
             Font.Height + (int)Math.Round(12 * scale));
@@ -240,12 +240,12 @@ internal sealed class MedievalChoiceSelector : UserControl
             using var border = new Pen(active ? MedievalTheme.Gold : MedievalTheme.Border);
             args.Graphics.FillRectangle(background, ClientRectangle);
             args.Graphics.DrawRectangle(border, 0, 0, Math.Max(0, Width - 1), Math.Max(0, Height - 1));
-            var inset = (int)Math.Round(8 * DeviceDpi / 96f);
+            var inset = (int)Math.Round(8 * MedievalTheme.DisplayScale);
             var bounds = Rectangle.Inflate(ClientRectangle, -inset, 0);
             if (Image is not null)
             {
                 args.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                var size = Math.Max((int)Math.Round(16 * DeviceDpi / 96f), Height - inset);
+                var size = Math.Max((int)Math.Round(16 * MedievalTheme.DisplayScale), Height - inset);
                 args.Graphics.DrawImage(Image, new Rectangle(ImageOnly ? (Width - size) / 2 : bounds.X,
                     (Height - size) / 2, size, size));
                 if (ImageOnly) return;

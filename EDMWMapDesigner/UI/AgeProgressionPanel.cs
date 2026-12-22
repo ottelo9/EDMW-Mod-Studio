@@ -474,6 +474,8 @@ internal sealed class AgeProgressionPanel : UserControl
         }
     }
 
+    private int DetailWidth => (int)(_detail.ClientSize.Width / MedievalTheme.ScaleOf(_detail));
+
     private void RenderSelected()
     {
         _updating = true;
@@ -508,10 +510,12 @@ internal sealed class AgeProgressionPanel : UserControl
             heading.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, actionWidth));
             var title = Label(item.DisplayName, 17, true);
             title.Font = MedievalTheme.DisplayFont(17);
-            title.MaximumSize = new Size(Math.Max(110, Math.Min(680, _detail.ClientSize.Width - 32) - actionWidth), 0);
+            title.MaximumSize = new Size(Math.Max(110, Math.Min(680, DetailWidth - 32) - actionWidth), 0);
             title.Dock = DockStyle.Fill;
             heading.Controls.Add(title, 0, 0);
             var membershipActions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Margin = Padding.Empty, BackColor = MedievalTheme.Surface, AccessibleName = "Progression membership actions" };
+            // The two buttons are used again, so they start from their unscaled size each time.
+            _remove.Size = _restore.Size = new Size(80, 30);
             _remove.Margin = new Padding(0, 0, 6, 0);
             _restore.Margin = Padding.Empty;
             membershipActions.Controls.AddRange([_remove, _restore]);
@@ -527,7 +531,7 @@ internal sealed class AgeProgressionPanel : UserControl
             {
                 var sharedMembership = Label($"Adding or removing this item also changes {aliases.Length} linked " + (aliases.Length == 1 ? "item." : "items."), 9);
                 sharedMembership.ForeColor = MedievalTheme.TextSecondary;
-                sharedMembership.MaximumSize = new Size(Math.Max(260, Math.Min(680, _detail.ClientSize.Width - 32)), 0);
+                sharedMembership.MaximumSize = new Size(Math.Max(260, Math.Min(680, DetailWidth - 32)), 0);
                 _tips.SetToolTip(sharedMembership, "Linked items: " + string.Join(", ", aliases.Select(alias => alias.DisplayName)));
                 Add(sharedMembership);
             }
@@ -572,7 +576,7 @@ internal sealed class AgeProgressionPanel : UserControl
             }
             var scope = Label("Inclusion is specific to this civilization. Costs and ages also affect other items and civilizations using the same record.", 9);
             scope.ForeColor = MedievalTheme.TextSecondary;
-            scope.MaximumSize = new Size(Math.Max(260, Math.Min(680, _detail.ClientSize.Width - 32)), 0);
+            scope.MaximumSize = new Size(Math.Max(260, Math.Min(680, DetailWidth - 32)), 0);
             scope.Margin = new Padding(0, 3, 0, 8);
             _tips.SetToolTip(scope, item.Scope);
             Add(scope);
@@ -581,7 +585,7 @@ internal sealed class AgeProgressionPanel : UserControl
             {
                 var effectScope = Label("Effects are shared by technologies using the same effect record.", 9);
                 effectScope.ForeColor = MedievalTheme.TextSecondary;
-                effectScope.MaximumSize = new Size(Math.Max(260, Math.Min(680, _detail.ClientSize.Width - 32)), 0);
+                effectScope.MaximumSize = new Size(Math.Max(260, Math.Min(680, DetailWidth - 32)), 0);
                 _tips.SetToolTip(effectScope, "Effect changes apply to every technology that references the same effect. Additive values take priority over relative values, then replacement values.");
                 Add(effectScope);
             }
@@ -599,7 +603,7 @@ internal sealed class AgeProgressionPanel : UserControl
                     {
                         var effectDescription = Label(description.Contains(':') ? description[(description.IndexOf(':') + 1)..].Trim() : description, 9);
                         effectDescription.ForeColor = MedievalTheme.TextSecondary;
-                        effectDescription.MaximumSize = new Size(Math.Max(260, Math.Min(560, _detail.ClientSize.Width - 32)), 0);
+                        effectDescription.MaximumSize = new Size(Math.Max(260, Math.Min(560, DetailWidth - 32)), 0);
                         _tips.SetToolTip(effectDescription, description);
                         Add(effectDescription);
                     }
@@ -701,6 +705,7 @@ internal sealed class AgeProgressionPanel : UserControl
             actions.Controls.Add(_discard);
             Add(actions);
         }
+        MedievalTheme.ScaleAdded(layout);
         _detail.ResumeLayout(true);
         _updating = false;
         UpdateEditState();

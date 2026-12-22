@@ -92,7 +92,12 @@ internal sealed class CivilizationInstalledEditsPanel : UserControl
                 AddMessage("No installed civilization edits.");
                 return;
             }
-            foreach (var package in packages) _entries.Controls.Add(CreatePackageRow(package));
+            foreach (var package in packages)
+            {
+                var row = CreatePackageRow(package);
+                _entries.Controls.Add(row);
+                MedievalTheme.ScaleAdded(row);
+            }
         }
         catch (Exception exception) when (Expected(exception))
         {
@@ -228,6 +233,7 @@ internal sealed class CivilizationInstalledEditsPanel : UserControl
         dialog.AcceptButton = close;
         dialog.CancelButton = close;
         MedievalWindowChrome.Apply(dialog);
+        MedievalTheme.ApplyDisplayScale(dialog);
         dialog.ShowDialog((IWin32Window?)FindForm() ?? this);
     }
 

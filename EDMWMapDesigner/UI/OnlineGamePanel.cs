@@ -464,6 +464,7 @@ internal sealed class OnlineGamePanel : UserControl
         dialog.Controls.Add(content);
         dialog.AcceptButton = save;
         dialog.CancelButton = cancel;
+        MedievalTheme.ApplyDisplayScale(dialog);
         _ = dialog.ShowDialog(this);
         return Task.CompletedTask;
     }

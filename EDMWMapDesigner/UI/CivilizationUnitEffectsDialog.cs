@@ -487,6 +487,7 @@ internal sealed class CivilizationUnitEffectsDialog : Form
         count.Value = Math.Clamp(output.Count, 1, 64);
         owner.SelectedIndex = (int)output.Owner;
         player.Value = Math.Clamp(output.PlayerSlot, 1, 8);
+        MedievalTheme.ScaleAdded(host);
         UpdateOutputFields(row);
         kind.SelectedIndexChanged += (_, _) =>
         {
@@ -1077,7 +1078,7 @@ internal sealed class CivilizationUnitEffectsDialog : Form
             using var border = new Pen(Selected ? MedievalTheme.Gold : MedievalTheme.Border);
             graphics.DrawRectangle(border, 0, 0, Width - 1, Height - 1);
             if (Selected) { using var accent = new SolidBrush(MedievalTheme.Gold); graphics.FillRectangle(accent, 0, 0, 3, Height); }
-            var scale = DeviceDpi / 96f;
+            var scale = MedievalTheme.ScaleOf(this);
             int S(int value) => (int)(value * scale);
             var flags = TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
             using var title = MedievalTheme.UiFont(9.25f, FontStyle.Bold);

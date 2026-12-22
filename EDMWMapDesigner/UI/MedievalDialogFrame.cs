@@ -77,6 +77,7 @@ internal static class MedievalDialogFrame
         if (!form.AutoSize) form.ClientSize = new Size(clientSize.Width + 2, clientSize.Height + CaptionHeight + 2);
         form.MinimumSize = new Size(minimumSize.Width > 0 ? minimumSize.Width + 2 : 0,
             minimumSize.Height > 0 ? minimumSize.Height + CaptionHeight + 2 : 0);
+        MedievalTheme.ApplyDisplayScale(form);
     }
 
     public static void StyleListView(ListView list)

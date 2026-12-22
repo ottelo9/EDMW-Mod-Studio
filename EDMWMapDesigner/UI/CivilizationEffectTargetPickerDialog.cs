@@ -192,12 +192,12 @@ internal sealed class CivilizationEffectTargetPickerDialog : Form
 
     private void ArrangeCards()
     {
-        var gap = Math.Max(8, DeviceDpi * 8 / 96);
+        var gap = Math.Max(8, (int)(8 * MedievalTheme.ScaleOf(this)));
         var available = Math.Max(1, _cards.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
-        var columns = Math.Max(1, available / Math.Max(190, DeviceDpi * 230 / 96));
+        var columns = Math.Max(1, available / Math.Max(190, (int)(230 * MedievalTheme.ScaleOf(this))));
         foreach (var card in _cards.Controls.OfType<TargetCard>())
         {
-            card.Size = new Size(Math.Max(1, available / columns - gap), DeviceDpi * 88 / 96);
+            card.Size = new Size(Math.Max(1, available / columns - gap), (int)(88 * MedievalTheme.ScaleOf(this)));
             card.Margin = new Padding(0, 0, gap, gap);
         }
     }
@@ -266,7 +266,7 @@ internal sealed class CivilizationEffectTargetPickerDialog : Form
         protected override void OnLostFocus(EventArgs args) { base.OnLostFocus(args); Invalidate(); }
         protected override void OnPaint(PaintEventArgs args)
         {
-            var scale = DeviceDpi / 96f;
+            var scale = MedievalTheme.ScaleOf(this);
             args.Graphics.Clear(_selected || _hovered ? MedievalTheme.SurfaceRaised : MedievalTheme.Input);
             using var border = new Pen(_selected ? MedievalTheme.GoldBright : MedievalTheme.Border, _selected ? 2 : 1);
             args.Graphics.DrawRectangle(border, 1, 1, Math.Max(1, Width - 3), Math.Max(1, Height - 3));

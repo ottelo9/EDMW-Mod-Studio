@@ -77,7 +77,7 @@ internal static class LanExportIntegrationVerification
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new Point(-30000, -30000);
                 PerformLayouts(dialog);
-                Require(dialog.ClientSize == new Size(602, 556), "LAN receiver settings preserve the 600 × 522 content area inside the shared frame.");
+                Require(dialog.ClientSize == new Size(MedievalTheme.Scaled(602), MedievalTheme.Scaled(556)), "LAN receiver settings preserve the 600 × 522 content area inside the shared frame.");
                 var controls = Descendants(dialog).ToArray();
                 var caption = controls.Single(control => control.Name == MedievalDialogFrame.CaptionName);
                 Require(dialog.FormBorderStyle == FormBorderStyle.None && dialog.BackColor == MedievalTheme.BorderStrong &&

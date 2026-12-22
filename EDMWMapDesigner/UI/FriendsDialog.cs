@@ -105,7 +105,7 @@ internal sealed class FriendsDialog : Form
         });
         _relayToggle.AccessibleName = "Relay settings";
         _relayToggle.Width = 150;
-        _relayToggle.Height = 26;
+        _relayToggle.Height = 25;
         _connectionLayout.Controls.Add(_relayToggle, 0, 2);
         _relaySettings.Visible = false;
         _relaySettings.Margin = new Padding(0, 8, 0, 0);
@@ -641,7 +641,7 @@ internal sealed class OnlineFriendPickerDialog : Form
                 : "Select friends to receive this export. Sending also installs it on this computer. Each friend reviews and accepts their installation.",
             Dock = DockStyle.Fill, ForeColor = MedievalTheme.TextMuted
         }, 0, 2);
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
         var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel, MinimumSize = new Size(84, 30) };
         var send = new Button { Text = "Send", AutoSize = true, DialogResult = DialogResult.OK, Enabled = false, MinimumSize = new Size(84, 30), AccessibleName = "Send export to selected friends" };
         MedievalTheme.StyleSecondaryButton(cancel);

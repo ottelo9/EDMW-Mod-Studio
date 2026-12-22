@@ -187,6 +187,8 @@ internal sealed class AgeProgressionDialog : Form
         RenderSelected();
     }
 
+    private int DetailWidth => (int)(_detail.ClientSize.Width / MedievalTheme.ScaleOf(_detail));
+
     private void RenderSelected()
     {
         _updating = true;
@@ -206,12 +208,12 @@ internal sealed class AgeProgressionDialog : Form
         {
             var title = Label(item.DisplayName, 17, true);
             title.Font = MedievalTheme.DisplayFont(17);
-            title.MaximumSize = new Size(Math.Max(300, _detail.ClientSize.Width - 44), 0);
+            title.MaximumSize = new Size(Math.Max(300, DetailWidth - 44), 0);
             Add(title);
             Add(Label(item.Kind, 9));
             var scope = Label(item.Scope, 9);
             scope.ForeColor = MedievalTheme.TextSecondary;
-            scope.MaximumSize = new Size(Math.Max(300, _detail.ClientSize.Width - 44), 0);
+            scope.MaximumSize = new Size(Math.Max(300, DetailWidth - 44), 0);
             scope.Margin = new Padding(0, 5, 0, 12);
             Add(scope);
             var fields = EditableFields(_gameData, item.Entity);
@@ -219,7 +221,7 @@ internal sealed class AgeProgressionDialog : Form
             {
                 var effectScope = Label("Effect changes apply to every technology that references the same effect. Additive values take priority over relative values, then replacement values.", 9);
                 effectScope.ForeColor = MedievalTheme.TextSecondary;
-                effectScope.MaximumSize = new Size(Math.Max(300, _detail.ClientSize.Width - 44), 0);
+                effectScope.MaximumSize = new Size(Math.Max(300, DetailWidth - 44), 0);
                 Add(effectScope);
             }
             foreach (var group in fields.GroupBy(field => field.Key.EndsWith(".initialAge", StringComparison.Ordinal) || field.Key.EndsWith(".finalAge", StringComparison.Ordinal) ? "Availability by age" : field.Section))
@@ -236,7 +238,7 @@ internal sealed class AgeProgressionDialog : Form
                     {
                         var effectDescription = Label(description, 9);
                         effectDescription.ForeColor = MedievalTheme.TextSecondary;
-                        effectDescription.MaximumSize = new Size(Math.Max(300, _detail.ClientSize.Width - 44), 0);
+                        effectDescription.MaximumSize = new Size(Math.Max(300, DetailWidth - 44), 0);
                         Add(effectDescription);
                     }
                 }
@@ -286,6 +288,7 @@ internal sealed class AgeProgressionDialog : Form
             actions.Controls.Add(resetItem);
             Add(actions);
         }
+        MedievalTheme.ScaleAdded(layout);
         _detail.ResumeLayout(true);
         _updating = false;
     }

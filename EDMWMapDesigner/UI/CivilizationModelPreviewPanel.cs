@@ -196,7 +196,7 @@ internal sealed class CivilizationModelPreviewPanel : UserControl
                 _animations.Controls.Add(check);
             }
             _animationSection.Visible = valid.Length > 0;
-            _animationRow.Height = valid.Length > 0 ? 96 * DeviceDpi / 96f : 0;
+            _animationRow.Height = valid.Length > 0 ? 96 * MedievalTheme.ScaleOf(this) : 0;
             // The resting pose should be the unit's standing state, when it is defined.
             var idle = valid.FirstOrDefault(clip => clip.Name.Equals("Idle", StringComparison.OrdinalIgnoreCase)
                 || clip.Name.Equals("Stand", StringComparison.OrdinalIgnoreCase));
@@ -634,12 +634,12 @@ internal sealed class CivilizationModelPreviewPanel : UserControl
 
         private void ArrangeCards()
         {
-            var gap = Math.Max(7, DeviceDpi * 7 / 96);
+            var gap = Math.Max(7, (int)(7 * MedievalTheme.ScaleOf(this)));
             var width = Math.Max(100, _cards.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - gap);
-            var columns = Math.Max(1, width / Math.Max(170, DeviceDpi * 205 / 96));
+            var columns = Math.Max(1, width / Math.Max(170, (int)(205 * MedievalTheme.ScaleOf(this))));
             foreach (var card in _cards.Controls.OfType<GameModelCard>())
             {
-                card.Size = new Size(Math.Max(100, width / columns - gap), DeviceDpi * 90 / 96);
+                card.Size = new Size(Math.Max(100, width / columns - gap), (int)(90 * MedievalTheme.ScaleOf(this)));
                 card.Margin = new Padding(0, 0, gap, gap);
             }
         }
@@ -714,10 +714,10 @@ internal sealed class CivilizationModelPreviewPanel : UserControl
             if (_selected)
             {
                 using var accent = new SolidBrush(MedievalTheme.Gold);
-                args.Graphics.FillRectangle(accent, 0, 0, Math.Max(3, DeviceDpi * 3 / 96), Height);
+                args.Graphics.FillRectangle(accent, 0, 0, Math.Max(3, (int)(3 * MedievalTheme.ScaleOf(this))), Height);
             }
-            var padding = DeviceDpi * 10 / 96;
-            var iconSize = DeviceDpi * 46 / 96;
+            var padding = (int)(10 * MedievalTheme.ScaleOf(this));
+            var iconSize = (int)(46 * MedievalTheme.ScaleOf(this));
             if (ProgressionIcons.ForKind("Assets") is { } icon)
             {
                 args.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
@@ -727,7 +727,7 @@ internal sealed class CivilizationModelPreviewPanel : UserControl
             using var nameFont = MedievalTheme.UiFont(9, FontStyle.Bold);
             using var detailFont = MedievalTheme.UiFont(8);
             TextRenderer.DrawText(args.Graphics, ModelDisplayName(_modelPath), nameFont,
-                new Rectangle(left, padding + 3, Math.Max(1, Width - left - padding), DeviceDpi * 36 / 96),
+                new Rectangle(left, padding + 3, Math.Max(1, Width - left - padding), (int)(36 * MedievalTheme.ScaleOf(this))),
                 active ? MedievalTheme.GoldBright : MedievalTheme.Text,
                 TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             TextRenderer.DrawText(args.Graphics, _selected ? "Selected model" : ".cem game model", detailFont,

@@ -122,12 +122,12 @@ public sealed partial class MainForm : Form
     };
     private readonly Button _newGenerationSeed = new()
     {
-        Text = "New seed", Dock = DockStyle.Fill, AutoSize = true,
+        Text = "New seed", Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
         Margin = new Padding(5, 0, 0, 0), AccessibleName = "Choose a new map seed"
     };
     private readonly Button _generateSeededMap = new()
     {
-        Text = "Generate map", Dock = DockStyle.Fill, AutoSize = true,
+        Text = "Generate map", Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
         Margin = new Padding(0, 6, 0, 3),
         AccessibleDescription = "Replace the map terrain using this seed. Undo restores the previous map."
     };
@@ -247,6 +247,8 @@ public sealed partial class MainForm : Form
         _online = new OnlineRelayClient(_onlinePreferences);
         _onlineCollaboration = new OnlineCollaborationSession(_online);
         Text = "EDMW Mod Studio";
+        using (var icon = Assembly.GetExecutingAssembly().GetManifestResourceStream("EDMWMapDesigner.Assets.app.ico")!)
+            Icon = new Icon(icon);
         MinimumSize = new Size(1200, 760);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.None;
@@ -255,8 +257,8 @@ public sealed partial class MainForm : Form
         ForeColor = MedievalTheme.Text;
         Font = MedievalTheme.UiFont();
         DoubleBuffered = true;
-        Width = 1500;
-        Height = 900;
+        Width = MedievalTheme.Scaled(1500);
+        Height = MedievalTheme.Scaled(900);
         Opacity = 0;
         AutoScaleMode = AutoScaleMode.Dpi;
         HandleCreated += (_, _) =>
@@ -461,6 +463,7 @@ public sealed partial class MainForm : Form
                 {
                     Opacity = 1;
                     _ = AutoConnectOnlineRelayAsync();
+                    _ = CheckForUpdateAtStartAsync();
                 }));
             }));
         };
@@ -489,6 +492,8 @@ public sealed partial class MainForm : Form
     {
         _homeView = BuildHomeView();
         _mapDesignerView = BuildMainLayout();
+        MedievalTheme.ApplyDisplayScale(_homeView);
+        MedievalTheme.ApplyDisplayScale(_mapDesignerView);
         _workspaceHost.Controls.Add(_mapDesignerView);
         _workspaceHost.Controls.Add(_homeView);
         return _workspaceHost;
@@ -506,6 +511,7 @@ public sealed partial class MainForm : Form
                 UpdateTitle();
                 _status.Text = CivilizationStatusSummary();
             };
+            MedievalTheme.ApplyDisplayScale(_civilizationEditorView);
             _workspaceHost.Controls.Add(_civilizationEditorView);
         }
 
@@ -625,6 +631,7 @@ public sealed partial class MainForm : Form
         var settings = new DashboardPlaqueButton { Glyph = "\uE713", Text = "Settings", AccessibleName = "Open Settings" };
         settings.Click += (_, _) => ShowGameSettings();
         dashboard.Controls.Add(settings);
+        InitializeVersionLabel(dashboard);
 
         void ArrangeCards()
         {
@@ -643,6 +650,7 @@ public sealed partial class MainForm : Form
             maps.Bounds = Frame(0.188f, 0.535f, 0.298f, 0.319f);
             civilizationEdits.Bounds = Frame(0.514f, 0.535f, 0.298f, 0.319f);
             settings.Bounds = Frame(0.838f, 0.545f, 0.082f, 0.135f);
+            _versionLabel.SetBounds(14, height - MedievalTheme.Scaled(26) - 10, width / 3, MedievalTheme.Scaled(26));
         }
 
         generator.TabIndex = 0;
@@ -767,6 +775,7 @@ public sealed partial class MainForm : Form
                         }, destination => ShareInstalledMapAsync(map, gamePath,
                             destination == InstalledShareDestination.Lan, destination == InstalledShareDestination.Friends));
                     list.Controls.Add(row);
+                    MedievalTheme.ScaleAdded(row);
                 }
             }
             finally
@@ -1135,6 +1144,7 @@ public sealed partial class MainForm : Form
             Margin = new Padding(0, 0, 0, 10),
             BackColor = MedievalTheme.Input
         };
+        augmentPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var augmentButtons = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -1596,15 +1606,19 @@ public sealed partial class MainForm : Form
     {
         if (_mainSplit.ClientSize.Height <= 0) return;
 
+        var scale = MedievalTheme.ScaleOf(_mainSplit);
+        // The settings column grows with the display scaling, but leaves most of a small window to the map.
+        var settingsWidth = Math.Max(_mainSplit.Panel2MinSize,
+            (int)Math.Min(_mainSplit.Panel2MinSize * scale, _mainSplit.ClientSize.Width * 0.37f));
         var maximumDistance = _mainSplit.ClientSize.Width
-            - _mainSplit.Panel2MinSize
+            - settingsWidth
             - _mainSplit.SplitterWidth;
         if (maximumDistance < _mainSplit.Panel1MinSize) return;
 
         // The battlefield and frame use equal horizontal and vertical padding,
         // so adding the rail width makes the map host square without resizing its drawable area.
         var targetDistance = Math.Clamp(
-            _mainSplit.ClientSize.Height + SceneRailWidth,
+            _mainSplit.ClientSize.Height + (int)(SceneRailWidth * scale),
             _mainSplit.Panel1MinSize,
             maximumDistance);
         if (_mainSplit.SplitterDistance != targetDistance)
@@ -1755,7 +1769,7 @@ public sealed partial class MainForm : Form
                 ImageAlign = ContentAlignment.MiddleLeft,
                 TextImageRelation = TextImageRelation.ImageBeforeText,
                 TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(7, 0, 3, 0)
+                Padding = new Padding(3, 0, 0, 0)
             };
             button.FlatAppearance.BorderColor = MedievalTheme.Border;
             button.FlatAppearance.BorderSize = 1;
@@ -1875,7 +1889,7 @@ public sealed partial class MainForm : Form
             ImageAlign = ContentAlignment.MiddleLeft,
             TextImageRelation = TextImageRelation.ImageBeforeText,
             TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(7, 0, 3, 0)
+            Padding = new Padding(3, 0, 0, 0)
         };
         button.FlatAppearance.BorderColor = MedievalTheme.Border;
         button.FlatAppearance.BorderSize = 1;
@@ -2008,6 +2022,7 @@ public sealed partial class MainForm : Form
             ColumnCount = 1,
             Margin = new Padding(0, 3, 0, 7)
         };
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         panel.Controls.Add(ThemedFieldLabel(label));
         panel.Controls.Add(MedievalTheme.FrameInput(control));
         return panel;
@@ -2173,7 +2188,7 @@ public sealed partial class MainForm : Form
             // supported 1200-pixel workspace; icon actions retain their labels
             // for tooltips and accessibility.
             // The full labels need about 1750 pixels before items start to overflow.
-            var compact = strip.ClientSize.Width < 1760 && _activeView == AppView.MapGenerator;
+            var compact = strip.ClientSize.Width < MedievalTheme.Scaled(1760) && _activeView == AppView.MapGenerator;
             studioLabel.Visible = !compact;
             foreach (var action in new[] { newButton, openButton, saveButton })
                 action.DisplayStyle = compact ? ToolStripItemDisplayStyle.Image : ToolStripItemDisplayStyle.ImageAndText;
@@ -2230,7 +2245,7 @@ public sealed partial class MainForm : Form
             AutoSize = false,
             Size = new Size(44, 34),
             DisplayStyle = ToolStripItemDisplayStyle.Text,
-            Font = new Font("Segoe MDL2 Assets", 9f, FontStyle.Regular, GraphicsUnit.Point),
+            Font = new Font("Segoe MDL2 Assets", 12f * MedievalTheme.DisplayScale, FontStyle.Regular, GraphicsUnit.Pixel),
             ForeColor = MedievalTheme.TextMuted,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
@@ -2775,6 +2790,7 @@ public sealed partial class MainForm : Form
         var cancel = new Button { Text = "Cancel", Size = new Size(82, 28), Location = new Point(360, dialog.ClientSize.Height - 40), DialogResult = DialogResult.Cancel };
         MedievalTheme.StyleSecondaryButton(cancel);
         dialog.Controls.Add(cancel);
+        MedievalTheme.ApplyDisplayScale(dialog);
         return dialog.ShowDialog(this) == DialogResult.OK ? selected : null;
     }
 
@@ -2804,13 +2820,14 @@ public sealed partial class MainForm : Form
             _leaveOnlineCollaborationButton.Visible = _onlineCollaboration.IsConnected;
             _leaveOnlineCollaborationButton.Enabled = _onlineCollaboration.IsConnected;
 
+            var scale = MedievalTheme.ScaleOf(_onlineFriendList);
             _onlineFriendList.SuspendLayout();
             _onlineFriendList.Controls.Clear();
             var inviteAllowed = _online.IsConnected && !_collaboration.IsConnected &&
                 (!_onlineCollaboration.IsConnected || _onlineCollaboration.IsHosting);
             if (!_online.IsConnected)
             {
-                _onlineFriendList.Height = 26;
+                _onlineFriendList.Height = (int)(26 * scale);
                 _onlineFriendList.Controls.Add(new Label
                 {
                     Text = "Online friends appear after relay connection.", AutoSize = true,
@@ -2821,7 +2838,7 @@ public sealed partial class MainForm : Form
             {
                 var friends = _online.Friends.Friends.Where(friend => friend.Online)
                     .OrderBy(friend => friend.DisplayName, StringComparer.OrdinalIgnoreCase).ToArray();
-                _onlineFriendList.Height = Math.Max(26, Math.Min(friends.Length, 4) * 33);
+                _onlineFriendList.Height = (int)(Math.Max(26, Math.Min(friends.Length, 4) * 33) * scale);
                 if (friends.Length == 0)
                     _onlineFriendList.Controls.Add(new Label
                     {
@@ -2844,6 +2861,7 @@ public sealed partial class MainForm : Form
                     row.Controls.Add(name);
                     row.Controls.Add(invite);
                     _onlineFriendList.Controls.Add(row);
+                    MedievalTheme.ScaleAdded(row);
                 }
             }
             _onlineFriendList.ResumeLayout();
@@ -2851,7 +2869,7 @@ public sealed partial class MainForm : Form
             _onlineMapInvitationList.SuspendLayout();
             _onlineMapInvitationList.Controls.Clear();
             var invitations = _onlineInvitations.Values.OrderBy(item => item.MapName, StringComparer.OrdinalIgnoreCase).ToArray();
-            _onlineMapInvitationList.Height = Math.Max(26, Math.Min(invitations.Length, 3) * 33);
+            _onlineMapInvitationList.Height = (int)(Math.Max(26, Math.Min(invitations.Length, 3) * 33) * scale);
             if (_onlineInvitations.Count == 0)
                 _onlineMapInvitationList.Controls.Add(new Label
                 {
@@ -2873,6 +2891,7 @@ public sealed partial class MainForm : Form
                 row.Controls.Add(name);
                 row.Controls.Add(join);
                 _onlineMapInvitationList.Controls.Add(row);
+                MedievalTheme.ScaleAdded(row);
             }
             _onlineMapInvitationList.ResumeLayout();
 
@@ -3129,6 +3148,7 @@ public sealed partial class MainForm : Form
         dialog.Controls.AddRange([caption, input, connect, cancel]);
         dialog.AcceptButton = connect;
         dialog.CancelButton = cancel;
+        MedievalTheme.ApplyDisplayScale(dialog);
         return dialog.ShowDialog(this) == DialogResult.OK ? input.Text : null;
     }
 

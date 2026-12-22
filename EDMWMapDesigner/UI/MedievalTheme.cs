@@ -25,11 +25,66 @@ internal static class MedievalTheme
     public static readonly Color Warning = Color.FromArgb(231, 177, 91);
     public static readonly Color Success = Color.FromArgb(144, 181, 116);
 
+    /// <summary>Windows display scaling: 1.5 at 150 %. Fonts in points follow it by themselves, sizes in pixels do not.</summary>
+    public static float DisplayScale => VerificationScale ?? SystemScale;
+    private static readonly float SystemScale = ReadSystemScale();
+    /// <summary>Lets checks show another scaling than the one of this computer.</summary>
+    internal static float? VerificationScale { get; set; }
+
+    public static int Scaled(int pixels) => (int)MathF.Round(pixels * DisplayScale);
+
+    /// <summary>Applies the display scaling once to a finished control tree whose sizes are given in pixels.</summary>
+    public static void ApplyDisplayScale(Control root)
+    {
+        if (DisplayScale == 1) return;
+        root.Scale(new SizeF(DisplayScale, DisplayScale));
+        ScaledRoots.AddOrUpdate(root, root);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, object> ScaledRoots = new();
+
+    /// <summary>The scaling of a control's surroundings: 1 until <see cref="ApplyDisplayScale(Control)"/> has run on one of its parents.</summary>
+    public static float ScaleOf(Control control)
+    {
+        for (var current = control; current is not null; current = current.Parent)
+            if (ScaledRoots.TryGetValue(current, out _)) return DisplayScale;
+        return 1;
+    }
+
+    /// <summary>Scales a control that was created after its surroundings. Call it once, right after adding the control.</summary>
+    public static void ScaleAdded(Control control)
+    {
+        var scale = ScaleOf(control);
+        if (scale != 1) control.Scale(new SizeF(scale, scale));
+    }
+
+    /// <summary>As above, and keeps the dialog on the screen.</summary>
+    public static void ApplyDisplayScale(Form dialog)
+    {
+        if (DisplayScale == 1) return;
+        ApplyDisplayScale((Control)dialog);
+        dialog.Load += (_, _) =>
+        {
+            var area = Screen.FromControl(dialog.Owner ?? dialog).WorkingArea;
+            dialog.MinimumSize = new Size(Math.Min(dialog.MinimumSize.Width, area.Width), Math.Min(dialog.MinimumSize.Height, area.Height));
+            if (dialog.Width > area.Width || dialog.Height > area.Height)
+                dialog.Size = new Size(Math.Min(dialog.Width, area.Width), Math.Min(dialog.Height, area.Height));
+        };
+    }
+
+    private static float FontSize(float size) => VerificationScale is { } scale ? size * scale / SystemScale : size;
+
+    private static float ReadSystemScale()
+    {
+        using var graphics = Graphics.FromHwnd(IntPtr.Zero);
+        return graphics.DpiX / 96f;
+    }
+
     public static Font DisplayFont(float size, FontStyle style = FontStyle.Bold) =>
-        new("Georgia", size, style, GraphicsUnit.Point);
+        new("Georgia", FontSize(size), style, GraphicsUnit.Point);
 
     public static Font UiFont(float size = 9.25f, FontStyle style = FontStyle.Regular) =>
-        new("Segoe UI", size, style, GraphicsUnit.Point);
+        new("Segoe UI", FontSize(size), style, GraphicsUnit.Point);
 
     public static void StyleTextInput(Control control)
     {
@@ -713,7 +768,7 @@ internal sealed class MedievalComboBox : ComboBox
         DrawMode = DrawMode.OwnerDrawFixed;
         DropDownStyle = ComboBoxStyle.DropDownList;
         FlatStyle = FlatStyle.Flat;
-        ItemHeight = 22;
+        ItemHeight = MedievalTheme.Scaled(22);
         BackColor = MedievalTheme.Input;
         ForeColor = MedievalTheme.Text;
         HandleCreated += (_, _) => MedievalWindowChrome.ApplyDarkControlTheme(this);
@@ -1703,7 +1758,7 @@ internal sealed class MedievalToggleSwitch : CheckBox
         Invalidate();
     }
 
-    private int ScaleLogical(int value) => Math.Max(1, value * DeviceDpi / 96);
+    private int ScaleLogical(int value) => Math.Max(1, MedievalTheme.Scaled(value));
 }
 
 internal sealed class MedievalCard : Panel
@@ -1988,6 +2043,7 @@ internal static class MedievalDialog
         }
         content.Controls.Add(buttonBar);
         dialog.Controls.Add(content);
+        MedievalTheme.ApplyDisplayScale(dialog);
         return dialog.ShowDialog(owner);
     }
 }

@@ -67,7 +67,7 @@ internal sealed class MedievalGameFolderDialog : Form
             Dock = DockStyle.Fill, BackColor = MedievalTheme.Input, ForeColor = MedievalTheme.Text,
             BorderStyle = BorderStyle.None, LineColor = MedievalTheme.BorderStrong,
             HideSelection = false, FullRowSelect = true, ShowLines = true,
-            ShowPlusMinus = true, ShowRootLines = true, ItemHeight = 25,
+            ShowPlusMinus = true, ShowRootLines = true, ItemHeight = MedievalTheme.Scaled(25),
             DrawMode = TreeViewDrawMode.OwnerDrawText, TabIndex = 1,
             AccessibleName = "Folders on this computer"
         };

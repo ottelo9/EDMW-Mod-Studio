@@ -718,7 +718,7 @@ public sealed class CivilizationEditorView : UserControl
         _detail.Controls.Clear();
         _detail.AutoScrollPosition = Point.Empty;
         _entityPanel.Visible = IsEntityCategory && !_changesVisible;
-        _body.ColumnStyles[0].Width = _entityPanel.Visible ? 244 : 0;
+        _body.ColumnStyles[0].Width = _entityPanel.Visible ? 244 * MedievalTheme.ScaleOf(_body) : 0;
         RefreshModelPreview();
         var form = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Dock = DockStyle.Top, Margin = Padding.Empty, Padding = Padding.Empty, BackColor = MedievalTheme.Surface, MaximumSize = _category == CivilizationCategory.Ages ? Size.Empty : new Size(720, 0), AccessibleName = "Civilization editor form" };
         form.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -728,7 +728,7 @@ public sealed class CivilizationEditorView : UserControl
         {
             Add(Heading("Project changes"));
             Add(Hint("All overrides and roster entries in this project."));
-            var summary = new TextBox { Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both, Height = Math.Max(420, _detail.ClientSize.Height - 100), Text = BuildChangeSummary(), AccessibleName = "Civilization project change summary" };
+            var summary = new TextBox { Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both, Height = Math.Max(420, (int)(_detail.ClientSize.Height / MedievalTheme.ScaleOf(_detail)) - 100), Text = BuildChangeSummary(), AccessibleName = "Civilization project change summary" };
             MedievalTheme.StyleTextInput(summary);
             var summaryFrame = MedievalTheme.FrameInput(summary);
             summaryFrame.Height = summary.Height + 4;
@@ -841,7 +841,7 @@ public sealed class CivilizationEditorView : UserControl
                         _progressionPanel = new AgeProgressionPanel(_gameData, civilization, _gameIcons)
                         {
                             Dock = DockStyle.Fill,
-                            Height = Math.Max(500, _detail.ClientSize.Height - 245)
+                            Height = Math.Max(500, (int)(_detail.ClientSize.Height / MedievalTheme.ScaleOf(_detail)) - 245)
                         };
                         _progressionPanel.CivilizationChanged += ApplyInlineAgeProgression;
                         _progressionPanel.PendingChanged += (_, _) => Notify();
@@ -936,6 +936,7 @@ public sealed class CivilizationEditorView : UserControl
             Add(actionRow);
         }
         RefreshSupportedAgeDisplays();
+        MedievalTheme.ScaleAdded(form);
         _detail.ResumeLayout(true);
         _updating = false;
         Notify();
@@ -1604,6 +1605,7 @@ public sealed class CivilizationEditorView : UserControl
                 return Task.CompletedTask;
             }) { Dock = DockStyle.Fill });
         MedievalWindowChrome.Apply(dialog);
+        MedievalTheme.ApplyDisplayScale(dialog);
         dialog.ShowDialog((IWin32Window?)FindForm() ?? this);
     }
 
@@ -1685,6 +1687,7 @@ public sealed class CivilizationEditorView : UserControl
                 AttachGameModel(civilizationId, entityId, name);
             }, graphicsId) { Dock = DockStyle.Fill };
         _modelHost.Controls.Add(preview);
+        MedievalTheme.ScaleAdded(preview);
     }
 
     private void ArrangeModelPreview()
@@ -1692,8 +1695,8 @@ public sealed class CivilizationEditorView : UserControl
         // At smaller window sizes, keep the property fields readable and put the
         // model beneath them. The roster keeps its full height in either layout.
         if (_arrangingModelPreview || _body.ColumnStyles.Count < 3 || _body.RowStyles.Count < 2) return;
-        var dpiScale = DeviceDpi / 96f;
-        var stacked = _modelPreviewVisible && _body.ClientSize.Width < 1080 * dpiScale;
+        var dpiScale = MedievalTheme.ScaleOf(_body);
+        var stacked = _modelPreviewVisible && _body.ClientSize.Width < 1060 * dpiScale;
         var target = (_modelPreviewVisible, stacked, dpiScale);
         if (_modelLayout == target) return;
         _arrangingModelPreview = true;
@@ -1832,7 +1835,7 @@ public sealed class CivilizationEditorView : UserControl
         private int _viewportHeight;
 
         private int PageStart => _page * PageSize;
-        private float CardScale => Math.Max(_layoutScale, DeviceDpi / 96f);
+        private float CardScale => Math.Max(_layoutScale, MedievalTheme.ScaleOf(this));
 
         public EditorSelectionCards(string name, string prefix, int itemHeight)
         {

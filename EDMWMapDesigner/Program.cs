@@ -13,6 +13,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == Networking.AppUpdater.ApplyArgument)
+            return Networking.AppUpdater.Apply(args[1], args[2]);
         if (args.Length == 3 && args[0].Equals("--verify-civilization-icons", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -319,6 +321,7 @@ internal static class Program
         {
             GameCameraPatch.Verify();
             DxvkFiles.Verify();
+            Networking.AppUpdater.Verify();
             var project = MapProject.CreateDefault(16);
             for (var y = 3; y < 13; y++)
                 for (var x = 3; x < 13; x++)
