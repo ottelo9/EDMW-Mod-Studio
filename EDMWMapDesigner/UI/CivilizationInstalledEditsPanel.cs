@@ -272,15 +272,7 @@ internal sealed class CivilizationInstalledEditsPanel : UserControl
         _entries.Controls.Add(label);
     }
 
-    private void ResizeRows()
-    {
-        var width = Math.Max(1, _entries.ClientSize.Width - (_entries.VerticalScroll.Visible ? SystemInformation.VerticalScrollBarWidth : 0));
-        foreach (Control control in _entries.Controls)
-        {
-            if (control is DashboardMapRow) control.Width = width;
-            else control.MaximumSize = new Size(Math.Max(1, width - control.Margin.Horizontal), 0);
-        }
-    }
+    private void ResizeRows() => DashboardMapRow.FitRows(_entries);
 
     internal static string BuildDetails(CivilizationInstalledPackage package)
     {

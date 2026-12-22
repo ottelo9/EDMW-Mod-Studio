@@ -594,7 +594,7 @@ public sealed partial class MainForm : Form
             BackgroundImageLayout = ImageLayout.Stretch
         };
         var generator = new ToolChoiceCard("Map Generator",
-            "Design terrain and export multiplayer-ready maps.",
+            "Design terrain, export multiplayer-ready maps, and host or join internet multiplayer sessions.",
             LoadDashboardAsset("EDMWMapDesigner.Assets.dashboard-compass-icon.png"),
             "Open Map Generator", () => ShowView(AppView.MapGenerator))
         {
@@ -720,11 +720,7 @@ public sealed partial class MainForm : Form
         card.Controls.Add(layout);
         host.Controls.Add(card);
 
-        void ResizeMapRows()
-        {
-            var width = Math.Max(1, list.ClientSize.Width - (list.VerticalScroll.Visible ? SystemInformation.VerticalScrollBarWidth : 0));
-            foreach (var row in list.Controls.OfType<DashboardMapRow>()) row.Width = width;
-        }
+        void ResizeMapRows() => DashboardMapRow.FitRows(list);
 
         list.SizeChanged += (_, _) => ResizeMapRows();
 
@@ -3982,7 +3978,8 @@ public sealed partial class MainForm : Form
             UpdateDisplayStatus();
         };
         layout.Controls.Add(displayStatus);
-        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 4, 0, 0) };
+        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 4, 0, 0) };
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var done = new Button { Text = "Done", AutoSize = false, Size = new Size(86, 30), Margin = Padding.Empty, DialogResult = DialogResult.OK };
@@ -3992,13 +3989,44 @@ public sealed partial class MainForm : Form
         done.FlatAppearance.BorderSize = 2;
         MedievalTheme.StyleSecondaryButton(geographyCredits);
         geographyCredits.Click += (_, _) => ShowStateGeographyDetails(dialog);
+        var removeCdKey = new Button { Text = "Remove CD key", AutoSize = false, Size = new Size(150, 30), Margin = new Padding(10, 0, 0, 0) };
+        MedievalTheme.StyleSecondaryButton(removeCdKey);
+        removeCdKey.Click += (_, _) => RemoveCdKey(dialog);
         actions.Controls.Add(geographyCredits, 0, 0);
-        actions.Controls.Add(done, 1, 0);
+        actions.Controls.Add(removeCdKey, 1, 0);
+        actions.Controls.Add(done, 2, 0);
         layout.Controls.Add(actions);
         dialog.AcceptButton = done;
         dialog.CancelButton = done;
         MedievalDialogFrame.Apply(dialog, layout);
         dialog.ShowDialog(this);
+    }
+
+    private static void RemoveCdKey(Form owner)
+    {
+        const string title = "Remove CD Key";
+        try
+        {
+            if (!GameCdKey.IsStored())
+            {
+                MedievalDialog.Show(owner, "No CD key is stored. EDMW asks for one when it starts.", title);
+                return;
+            }
+            if (IsEdmwRunning())
+            {
+                MedievalDialog.Show(owner, "Close EDMW before removing the CD key.", title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (MedievalDialog.Show(owner, "Remove the stored CD key? After the game starts, enter a new key.\n\n" +
+                    "Every player in a multiplayer game needs a different key. The stored key is encoded and cannot be brought back, " +
+                    "so have your own key ready.", title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            GameCdKey.Clear();
+            MedievalDialog.Show(owner, "The CD key was removed. EDMW asks for a new key when it starts.", title);
+        }
+        catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            MedievalDialog.Show(owner, "The CD key could not be removed. " + error.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private static string SafeFileName(string value)

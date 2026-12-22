@@ -159,6 +159,7 @@ internal sealed class ToolChoiceCard : UserControl
 
         var surface = new Panel { Dock = DockStyle.Fill, Padding = new Padding(32, 16, 32, 12), BackColor = Color.Transparent, Margin = Padding.Empty };
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, BackColor = Color.Transparent, Margin = Padding.Empty };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
@@ -211,20 +212,23 @@ internal sealed class ToolChoiceCard : UserControl
             layout.RowStyles[5].SizeType = SizeType.Absolute;
             layout.RowStyles[5].Height = 12 * scale;
             var titleSize = Math.Clamp(17.5f * scale, 13.5f, 19.5f);
-            if (Math.Abs(titleLabel.Font.Size - titleSize) > 0.05f)
-            {
-                var previousFont = titleLabel.Font;
-                titleLabel.Font = MedievalTheme.DisplayFont(titleSize);
-                previousFont.Dispose();
-            }
+            SetFont(titleLabel, MedievalTheme.DisplayFont(titleSize));
             var descriptionSize = Math.Clamp(9.5f * scale, 8.25f, 10.5f);
-            if (Math.Abs(descriptionLabel.Font.Size - descriptionSize) > 0.05f)
-            {
-                var previousFont = descriptionLabel.Font;
-                descriptionLabel.Font = MedievalTheme.UiFont(descriptionSize);
-                previousFont.Dispose();
-            }
+            SetFont(descriptionLabel, MedievalTheme.UiFont(descriptionSize));
             descriptionLabel.Margin = new Padding((int)(6 * scale), 0, (int)(6 * scale), 0);
+            // Three lines on every card keep the artwork aligned; narrow cards may need more.
+            var textWidth = Math.Max(1, ClientSize.Width - surface.Padding.Horizontal - descriptionLabel.Margin.Horizontal);
+            var textHeight = TextRenderer.MeasureText(descriptionLabel.Text, descriptionLabel.Font, new Size(textWidth, 0), TextFormatFlags.WordBreak).Height;
+            layout.RowStyles[2].Height = Math.Max(58 * scale, Math.Max(textHeight, 3 * descriptionLabel.Font.Height) + 4);
+        }
+
+        static void SetFont(Label label, Font font)
+        {
+            // A label keeps its font when an equal one is assigned, so the unused one has to go.
+            var previous = label.Font;
+            if (Math.Abs(previous.Size - font.Size) <= 0.05f) { font.Dispose(); return; }
+            label.Font = font;
+            previous.Dispose();
         }
 
         Resize += (_, _) => ScaleActionArea();
@@ -413,6 +417,23 @@ internal sealed class DashboardRecessedWell : Panel
 
 internal class DashboardMapRow : TableLayoutPanel
 {
+    /// <summary>Fits the rows to their list. Scrolling is off meanwhile, because the old width would leave a horizontal bar.</summary>
+    internal static void FitRows(ScrollableControl list)
+    {
+        var position = list.AutoScrollPosition;
+        list.AutoScroll = false;
+        var height = list.Controls.Cast<Control>().Sum(control => control.Height + control.Margin.Vertical);
+        var width = list.ClientSize.Width - (height > list.ClientSize.Height ? SystemInformation.VerticalScrollBarWidth : 0);
+        foreach (Control control in list.Controls)
+        {
+            var available = Math.Max(1, width - control.Margin.Horizontal);
+            if (control is DashboardMapRow) control.Width = available;
+            else control.MaximumSize = new Size(available, 0);
+        }
+        list.AutoScroll = true;
+        list.AutoScrollPosition = new Point(0, -position.Y);
+    }
+
     public DashboardMapRow()
     {
         BackColor = Color.Transparent;

@@ -39,6 +39,11 @@ Fork of [jfh24/EDMW-Mod-Studio](https://github.com/jfh24/EDMW-Mod-Studio) by Jos
 - Controls created later need `MedievalTheme.ScaleAdded` right after they are added. Sizes set at runtime use `ScaleOf(control)`, which is 1 until the surroundings have been scaled.
 - `MedievalTheme.VerificationScale` simulates another scaling. Check 100, 125 and 150 %; at 150 % a 1920 pixel wide screen has little room.
 
+## CD key
+
+- The game stores its key encoded in `HKCU\Software\SSSI\Empires`, value `GameSpy CD Key`, and asks for a key when the value is empty (reported by the user). Two players with the same key cannot join one game.
+- `Generation/GameCdKey.cs` only empties the value. Do not add keys, key generation, links to keys, or changes to the key check.
+
 ## Updates
 
 - `Networking/AppUpdater.cs` reads the latest release of this fork. The asset must be named `EDMW.Mod.Studio.exe`, and its GitHub `digest` (SHA-256) and size are checked. The tag must be `vX.Y.Z` and match `<Version>`.

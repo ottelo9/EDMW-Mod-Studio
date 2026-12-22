@@ -322,6 +322,7 @@ internal static class Program
             GameCameraPatch.Verify();
             DxvkFiles.Verify();
             Networking.AppUpdater.Verify();
+            Generation.GameCdKey.Verify();
             var project = MapProject.CreateDefault(16);
             for (var y = 3; y < 13; y++)
                 for (var x = 3; x < 13; x++)

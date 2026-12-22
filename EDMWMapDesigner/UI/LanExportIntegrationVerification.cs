@@ -100,7 +100,7 @@ internal static class LanExportIntegrationVerification
                 var actions = controls.Where(control => control is Button or CheckBox or NumericUpDown or MedievalSlider).ToArray();
                 Require(actions.OfType<Button>().Where(control => control.Name != MedievalDialogFrame.CloseButtonName)
                     .Select(control => control.AccessibleName ?? control.Text).Order(StringComparer.Ordinal)
-                    .SequenceEqual(new[] { "Change game folder", "Done", "Geography credits" }), "All Settings actions remain present.");
+                    .SequenceEqual(new[] { "Change game folder", "Done", "Geography credits", "Remove CD key" }), "All Settings actions remain present.");
                 foreach (var control in actions.Concat(statuses))
                 {
                     var bounds = BoundsInForm(dialog, control);
