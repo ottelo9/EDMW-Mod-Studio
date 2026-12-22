@@ -11,6 +11,8 @@ EDMW Mod Studio is a Windows tool for creating maps and civilization edits for *
 - Adds an optional custom camera zoom and view distance, based on the values found by j-frei's [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger).
 - Builds the executable, and optionally a release, with a manually started GitHub Actions workflow.
 
+These changes were made with Claude, Anthropic's AI assistant.
+
 ## Download
 
 [Download the latest release for Windows](https://github.com/ottelo9/EDMW-Mod-Studio/releases/latest)

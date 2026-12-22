@@ -1,0 +1,53 @@
+# EDMW Mod Studio (fork)
+
+Windows tool for maps and civilization edits for *Empires: Dawn of the Modern World* (EDMW).
+Fork of [jfh24/EDMW-Mod-Studio](https://github.com/jfh24/EDMW-Mod-Studio) by Joshua Helt.
+
+## Working rules
+
+- State openly when Claude made a change: keep the `Co-Authored-By: Claude` trailer in commits and the attribution line in pull requests, and mention it in release notes.
+- Work on a feature branch. Commit, push, open pull requests and publish releases only when asked.
+- The GitHub Actions workflow stays in this fork (not in upstream pull requests) and is started manually only, never on push.
+- Do not put a version number in `README.md`. There is no changelog.
+- Never commit game files or a modified `Empires_DMW.exe`, and never change the user's game executable on disk.
+
+## Layout
+
+- `EDMWMapDesigner/`: the main app (C#, .NET 9, WinForms, x64). `UI/MainForm.cs` is the main window; `Generation/`, `Civilizations/`, `Networking/` and `Collaboration/` hold the logic.
+- `EDMWMultiplayerInstaller/`, `EDMWCivilizationInstaller/`: installers embedded in the main app.
+- `native/`: x86 C++ DLLs and launchers for the 32-bit game, also embedded in the main app. `native/Common/` is shared.
+- `relay/`: online relay server. `docs/`: user guide, credits and technical notes.
+
+## Build and test
+
+- `build.ps1` builds everything into `dist/`. It needs the .NET SDK and the Visual Studio C++ tools; native code is compiled with `/W4 /WX /std:c++17 /MT`.
+- Without a C++ compiler, build on GitHub (about 6 minutes, includes `--self-test`):
+  `gh workflow run build.yml --repo ottelo9/EDMW-Mod-Studio --ref <branch>`; add `-f release_tag=vX.Y.Z` only to publish a release.
+- `"EDMW Mod Studio.exe" --self-test` checks the core features. It needs the real native binaries; placeholders fail with "The embedded generator is not a valid Windows DLL".
+- `Program.cs` lists more `--verify-...` checks. The settings dialog size and controls are asserted in `UI/LanExportIntegrationVerification.cs`; update it with the dialog.
+- `--verify-online-ui` currently fails at "Cancel stays inside its parent" (friend picker). The cause has not been investigated.
+- For a release, set `<Version>` in all three `.csproj` files and the version in `THIRD-PARTY-NOTICES.md`.
+
+## WinForms pitfalls
+
+- Layout events can fire in the `MainForm` constructor before the form handle exists. Call `BeginInvoke` on the control whose handle was checked, not on the form.
+- The map toolbar switches to compact mode below 1760 px; check it when changing the default window size (1500x900) or adding buttons.
+
+## Starting the game
+
+There are three paths; a launch feature has to cover all of them:
+
+1. Plain start: `CivilizationEffectsLauncher.Launch` without runtime rules.
+2. With runtime effects: the same method, through `native/EDMWEffects/EffectsLauncher.cpp`.
+3. Online play: `OnlineGameTrafficBridge`, through `native/EDMWRelayBridge/RelayLauncher.cpp`.
+
+The native launchers accept only the executable with SHA-256 `9A713D50...AF4AE3`. Path 1 does not check it.
+
+## Custom camera
+
+`Generation/GameCameraPatch.cs` finds the constants by byte pattern and changes them only in the memory of the suspended game. Paths 2 and 3 pass the patches in `EDMW_STUDIO_PATCHES`, read by `native/Common/LaunchPatches.h`; keep both formats in step.
+
+- In-game zoom is -10.54 and view (rear clipping) 26.29 originally. The sound fade range is 27 to 35 and is scaled with the view distance.
+- The defaults 30 and 50 follow [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger). Its [issue 1](https://github.com/j-frei/EmpiresDMWZoomChanger/issues/1) reports smearing with view 260 at zoom factor 3, and good results with view 50.
+- The 2020 version of that tool appends a `.text2` section that multiplies the zoom by a factor; the patch sets it to 1. The 2026 version changes the constants directly.
+- That tool is LGPL-3.0: use its findings with credit, but do not copy its code.
