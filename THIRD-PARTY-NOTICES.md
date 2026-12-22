@@ -1,6 +1,6 @@
 # Third-party software notices
 
-EDMW Mod Studio v1.4.0 includes the following third-party components for direct WebRTC gameplay. Their licenses remain with their respective authors.
+EDMW Mod Studio v1.4.1 includes the following third-party components for direct WebRTC gameplay. Their licenses remain with their respective authors.
 
 | Component | Version / use | License and project |
 |---|---|---|
