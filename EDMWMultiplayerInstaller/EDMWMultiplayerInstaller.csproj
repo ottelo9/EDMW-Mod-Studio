@@ -15,6 +15,7 @@
     <Description>Standalone multiplayer map installer exported by EDMW Mod Studio.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\EDMWMapDesigner\Generation\GameInstallationLocator.cs" Link="Generation\GameInstallationLocator.cs" />
     <EmbeddedResource Include="..\EDMWMapDesigner\Assets\dark-cartography-texture.png" Link="Assets\dark-cartography-texture.png" LogicalName="EDMWInstaller.Assets.dark-cartography-texture.png" />
     <EmbeddedResource Include="..\EDMWMapDesigner\Assets\ornate-panel-frame.png" Link="Assets\ornate-panel-frame.png" LogicalName="EDMWInstaller.Assets.ornate-panel-frame.png" />
     <EmbeddedResource Include="Assets\installer-harbor-frame-v2.png" LogicalName="EDMWInstaller.Assets.installer-harbor-frame-v2.png" />

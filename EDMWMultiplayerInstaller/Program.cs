@@ -5,7 +5,6 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Win32;
 
 namespace EDMWMultiplayerInstaller;
 
@@ -290,13 +289,7 @@ internal sealed class InstallerForm : Form
         return new Bitmap(image);
     }
 
-    private static string? LocateGame()
-    {
-        var candidates = new List<string>();
-        try { if (Registry.GetValue(@"HKEY_CURRENT_USER\Software\SSSI\Empires", "Install Directory", null) is string value) candidates.Add(value); } catch { }
-        candidates.AddRange([@"C:\GAMES\EMPIRES DAWN OF THE MODERN WORLD", @"C:\GOG Games\Empires - Dawn of the Modern World", @"C:\Program Files (x86)\Steam\steamapps\common\Empires Dawn of the Modern World"]);
-        return candidates.FirstOrDefault(IsValidGamePath);
-    }
+    private static string? LocateGame() => EDMWMapDesigner.Generation.GameInstallationLocator.Locate(null);
 
     private static bool IsValidGamePath(string? path)
     {

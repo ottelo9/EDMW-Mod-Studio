@@ -24,16 +24,11 @@ public static class GameInstallationLocator
     {
         var candidates = new List<string>();
         if (!string.IsNullOrWhiteSpace(selectedPath)) candidates.Add(selectedPath);
-        try
-        {
-            var registryPath = Registry.GetValue(
-                @"HKEY_CURRENT_USER\Software\SSSI\Empires", "Install Directory", null) as string;
-            if (!string.IsNullOrWhiteSpace(registryPath)) candidates.Add(registryPath);
-        }
-        catch
-        {
-            // Registry discovery is optional because the user can select a folder.
-        }
+        var gamePath = ReadRegistry(@"HKEY_CURRENT_USER\Software\SSSI\Empires", "Install Directory");
+        if (gamePath is not null && Path.IsPathFullyQualified(gamePath)) candidates.Add(gamePath);
+        if (ReadRegistry(@"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\GOG.com\Games\1669042393", "path") is { } gogPath)
+            candidates.Add(gogPath);
+        if (gamePath is not null) candidates.AddRange(OnFixedDrives(gamePath));
         candidates.AddRange([
             @"C:\GAMES\EMPIRES DAWN OF THE MODERN WORLD",
             @"C:\GOG Games\Empires - Dawn of the Modern World",
@@ -53,6 +48,28 @@ public static class GameInstallationLocator
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The game stores its folder without a drive letter. Windows would resolve that against the
+    /// drive Mod Studio was started from, so every local drive is tried instead.
+    /// </summary>
+    internal static IEnumerable<string> OnFixedDrives(string path)
+    {
+        if (Path.IsPathFullyQualified(path) || !Path.IsPathRooted(path) || path.Contains(':')) return [];
+        try
+        {
+            return DriveInfo.GetDrives().Where(drive => drive.DriveType == DriveType.Fixed)
+                .Select(drive => Path.Combine(drive.Name, path.TrimStart('\\', '/'))).ToArray();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static string? ReadRegistry(string key, string name)
+    {
+        try { return Registry.GetValue(key, name, null) is string value && !string.IsNullOrWhiteSpace(value) ? value : null; }
+        // Registry discovery is optional because the user can select a folder.
+        catch { return null; }
     }
 
     public static string? LoadSelectedPath()
