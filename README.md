@@ -2,11 +2,17 @@
 
 EDMW Mod Studio is a Windows tool for creating maps and civilization edits for **Empires: Dawn of the Modern World**. It includes a visual Map Designer, a Civilization Editor, LAN sharing, online friends, and game matchmaking.
 
+> **This is a fork** of [jfh24/EDMW-Mod-Studio](https://github.com/jfh24/EDMW-Mod-Studio). A big thank you to [Joshua Helt (jfh24)](https://github.com/jfh24), who created EDMW Mod Studio, for the great work!
+
+## Changes in this fork
+
+- Fixes a startup crash that occurs when the toolbar does not fit the initial window width.
+- Starts in a normal window instead of maximized.
+- Builds the executable, and optionally a release, with a manually started GitHub Actions workflow.
+
 ## Download
 
-Version **1.4.0** is the current stable release.
-
-[Download EDMW Mod Studio for Windows](https://github.com/jfh24/EDMW-Mod-Studio/releases/download/v1.4.0/EDMW.Mod.Studio.exe) · [Release notes](docs/releases/v1.4.0.md) · [Changelog](CHANGELOG.md)
+[Download the latest release for Windows](https://github.com/ottelo9/EDMW-Mod-Studio/releases/latest)
 
 The self-contained executable runs on 64-bit Windows 10 or later. A compatible game installation is required for game data, installation, and gameplay features.
 
@@ -26,7 +32,7 @@ The self-contained executable runs on 64-bit Windows 10 or later. A compatible g
 Requirements: 64-bit Windows, .NET SDK 9.0 or later, PowerShell, Git, and Visual Studio or Build Tools with the C++ workload and Windows SDK.
 
 ```powershell
-git clone https://github.com/jfh24/EDMW-Mod-Studio.git
+git clone https://github.com/ottelo9/EDMW-Mod-Studio.git
 Set-Location EDMW-Mod-Studio
 .\build.ps1
 ```
@@ -38,7 +44,7 @@ The self-contained application is written to `dist/EDMW Mod Studio.exe`. See [de
 - [User guide](docs/user-guide.md)
 - [Online sharing and relay setup](docs/online-sharing.md)
 - [Online protocol](docs/online-protocol.md)
-- [Release notes](docs/releases/v1.4.0.md)
+- [Releases](https://github.com/ottelo9/EDMW-Mod-Studio/releases)
 - [Geographic and artwork credits](docs/credits.md)
 - [Third-party notices](THIRD-PARTY-NOTICES.md)
 
