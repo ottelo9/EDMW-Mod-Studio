@@ -16,7 +16,7 @@ Fork of [jfh24/EDMW-Mod-Studio](https://github.com/jfh24/EDMW-Mod-Studio) by Jos
 - `EDMWMapDesigner/`: the main app (C#, .NET 9, WinForms, x64). `UI/MainForm.cs` is the main window; `Generation/`, `Civilizations/`, `Networking/` and `Collaboration/` hold the logic.
 - `EDMWMultiplayerInstaller/`, `EDMWCivilizationInstaller/`: installers embedded in the main app.
 - `native/`: x86 C++ DLLs and launchers for the 32-bit game, also embedded in the main app. `native/Common/` is shared.
-- `relay/`: online relay server. `docs/`: user guide, credits and technical notes.
+- `relay/`: online relay server. `docs/`: credits and technical notes. The user guide is in the GitHub wiki of this fork (`EDMW-Mod-Studio.wiki.git`); update it with user-visible changes, and publish it only when asked.
 
 ## Build and test
 
@@ -54,10 +54,18 @@ The native launchers accept only the executable with SHA-256 `9A713D50...AF4AE3`
 
 ## Widescreen resolutions
 
-`GameCameraPatch.CreateWidescreen` changes three places in the game code, using the same launch mechanism (addresses for the supported executable, image base 0x400000):
+`GameCameraPatch.CreateWidescreen` changes six places in the game code, using the same launch mechanism (addresses for the supported executable, image base 0x400000):
 
 - `0x67DDFF`: skips modes whose height divided by width is not exactly 0.75.
 - `0x5A447B`: accepts 16-bit modes in addition to 32-bit ones.
-- `0x5A44A9`: largest accepted width, raised from 1600 to 1920. The height limit (1200, at `0x5A44C4`) is unchanged.
-- Do not raise the limit further without a fix: at 2560x1440 the game crashed twice while loading a match, once in the NVIDIA driver and once in the Windows heap, which points to a buffer overrun. 1920x1080 worked.
+- `0x5A44A9`: largest accepted width, raised from 1600 to 1920, or 2560 with DXVK.
+- `0x5A44C4`: largest accepted height, 1200, or 1440 with DXVK.
+- `0x5A44E5`: skips the check that compares width x height x 12 with the reported video memory; it cut the list at 1366x768 under DXVK.
+- `0x74A8E4`: bug in the original game. The bottom edge of button and panel frames uses the thickness scaled by width (`+0xE4`) instead of height (`+0xE8`), which only shows outside 4:3.
+- Do not raise the limit without DXVK: at 2560x1440 the game then crashes while loading a match. The NVIDIA Direct3D 8 driver fails to compile a shader for the terrain and then reads a null pointer (`nvd3dum.dll+172971`, driver 621.47). A run with heap checking showed no buffer overrun and 1.3 GB of free address space. 1920x1080 works. With DXVK 3.2.1, hosting a match at 2560x1440 worked.
 - The selected mode is stored in `HKCU\Software\SSSI\Empires` (`Game Window Width`, `Game Window Height`, `Game Bit Depth`). Menu fonts scale with width / 1024 and height / 768.
+
+## DXVK
+
+- `native/DXVK/get-dxvk.ps1` downloads the pinned release and checks its SHA-256; `build.ps1` calls it. Run it once before a plain `dotnet build`. The libraries are not committed. For an update, change the version and the three hashes there, and `THIRD-PARTY-NOTICES.md`.
+- `Generation/DxvkFiles.cs` places `d3d8.dll` and `d3d9.dll` in the game folder, when the setting changes and before every launch, and removes only its own unchanged files. The path and hash of each placed file are kept in `game-camera.json`.

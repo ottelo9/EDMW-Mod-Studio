@@ -10,6 +10,7 @@ Requirements:
 - .NET SDK 9.0 or later.
 - Visual Studio or Build Tools with the C++ workload and Windows SDK.
 - PowerShell and Git.
+- An internet connection for the first build: `native/DXVK/get-dxvk.ps1` downloads DXVK and checks it against a fixed checksum.
 
 From the repository root, run:
 
@@ -31,6 +32,7 @@ The script builds the x86 game components and installer templates, embeds them i
 | `native/EDMWAnchored` | Map generator loaded by the game. |
 | `native/EDMWEffects` | Optional civilization runtime effects. |
 | `native/EDMWRelayBridge` | Temporary multiplayer provider bridge. |
+| `native/DXVK` | Download script for the bundled DXVK libraries. |
 | `relay` | HTTP/WebSocket service for friends, rooms, and online traffic. |
 | `EDMWMapDesigner/Assets` | Embedded resources and attributed geographic data. |
 
@@ -38,18 +40,18 @@ The `EDMWMapDesigner` directory and namespace remain for compatibility. The publ
 
 ## Online game networking
 
-The client connects to the authenticated relay for presence, rooms, and ICE signaling. Game traffic uses direct ICE data channels when enabled and available. The room-scoped WSS relay can carry UDP, TCP, and session-control frames when direct gameplay transport is unavailable or disabled. The Matchmaking settings control these gameplay paths and optional text logging. See the [protocol](online-protocol.md) for frame routing and the [online guide](online-sharing.md) for setup.
+The client connects to the authenticated relay for presence, rooms, and ICE signaling. Game traffic uses direct ICE data channels when enabled and available. The room-scoped WSS relay can carry UDP, TCP, and session-control frames when direct gameplay transport is unavailable or disabled. The Matchmaking settings control these gameplay paths and optional text logging. See the [protocol](online-protocol.md) for frame routing and the [online guide](https://github.com/ottelo9/EDMW-Mod-Studio/wiki/Online-sharing-and-relay) for setup.
 
 ## Game compatibility
 
-Game integration requires a separately installed, supported 32-bit copy of Empires: Dawn of the Modern World. The editor and installer applications target x64 Windows; the game-facing generator and provider bridge are x86. The bridge validates supported game/provider identities before loading and is extracted for the game process only. It does not replace installed game executables or DLLs.
+Game integration requires a separately installed, supported 32-bit copy of Empires: Dawn of the Modern World. The editor and installer applications target x64 Windows; the game-facing generator and provider bridge are x86. The bridge validates supported game/provider identities before loading and is extracted for the game process only. It does not replace installed game executables or DLLs. The optional DXVK setting adds `d3d8.dll` and `d3d9.dll` to the game folder and never overwrites other files with these names.
 
 Civilization installation accepts only supported mapped fields and data. Unsupported authored changes are blocked from export. Map generation uses the game's original generator interface and templates.
 
 ## Documentation
 
-- [User guide](user-guide.md)
-- [Online sharing and relay setup](online-sharing.md)
+- [User guide](https://github.com/ottelo9/EDMW-Mod-Studio/wiki)
+- [Online sharing and relay setup](https://github.com/ottelo9/EDMW-Mod-Studio/wiki/Online-sharing-and-relay)
 - [Online protocol](online-protocol.md)
 - [Geographic and artwork credits](credits.md)
 - [Release notes](releases/v1.4.0.md)

@@ -21,6 +21,6 @@ Connect the desktop to `http://localhost:10000` in **Friends > Relay settings**.
 
 Create a Render Blueprint from the repository's [render.yaml](../render.yaml). It deploys the `relay` directory with `npm ci --omit=dev`, starts with `npm start`, and uses `/health` as the health check. The blueprint uses Render's Free plan and no persistent disk or database.
 
-Keep the generated `IDENTITY_SECRET` unchanged across deployments. `RELAY_DATA_DIR` holds temporary state. Copy the service's actual `onrender.com` URL into the desktop client. See the [deployment guide](../docs/online-sharing.md#host-a-relay).
+Keep the generated `IDENTITY_SECRET` unchanged across deployments. `RELAY_DATA_DIR` holds temporary state. Copy the service's actual `onrender.com` URL into the desktop client. See the [deployment guide](https://github.com/ottelo9/EDMW-Mod-Studio/wiki/Online-sharing-and-relay#host-a-relay).
 
 The service keeps rooms, pending requests, and package offers in memory; they end when the service restarts. Render may sleep after idle time and discards local files on restart. Do not commit relay data, `.env` files, or secrets. The relay can read relayed content; transport encryption is not end-to-end encryption.

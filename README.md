@@ -11,6 +11,7 @@ EDMW Mod Studio is a Windows tool for creating maps and civilization edits for *
 - Finds the game on any local drive, and adds a Settings button to the start page.
 - Adds an optional custom camera zoom and view distance, based on the values found by j-frei's [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger).
 - Adds an optional setting that unlocks widescreen resolutions in the game's video options.
+- Adds an optional setting that runs the game through [DXVK](https://github.com/doitsujin/dxvk) (Vulkan), which makes 2560x1440 usable.
 - Builds the executable, and optionally a release, with a manually started GitHub Actions workflow.
 
 These changes were made with Claude, Anthropic's AI assistant.
@@ -51,11 +52,11 @@ The self-contained application is written to `dist/EDMW Mod Studio.exe`. See [de
 
 ## Documentation
 
-- [User guide](docs/user-guide.md)
-- [Online sharing and relay setup](docs/online-sharing.md)
+- [User guide](https://github.com/ottelo9/EDMW-Mod-Studio/wiki)
+- [Online sharing and relay setup](https://github.com/ottelo9/EDMW-Mod-Studio/wiki/Online-sharing-and-relay)
 - [Online protocol](docs/online-protocol.md)
 - [Releases](https://github.com/ottelo9/EDMW-Mod-Studio/releases)
 - [Geographic and artwork credits](docs/credits.md)
 - [Third-party notices](THIRD-PARTY-NOTICES.md)
 
-The relay is a separate Node.js service; see the [deployment guide](docs/online-sharing.md#host-a-relay). Game files and generated executables are not included in the source repository. The game-facing generator and multiplayer bridge are x86 to match the supported game process; the editor is x64.
+The relay is a separate Node.js service; see the [deployment guide](https://github.com/ottelo9/EDMW-Mod-Studio/wiki/Online-sharing-and-relay#host-a-relay). Game files and generated executables are not included in the source repository. The game-facing generator and multiplayer bridge are x86 to match the supported game process; the editor is x64.
