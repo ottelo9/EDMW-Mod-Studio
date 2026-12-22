@@ -3743,24 +3743,34 @@ public sealed partial class MainForm : Form
         });
         layout.Controls.Add(new Label
         {
-            Text = $"Choose the folder containing {GameInstallationLocator.GameExecutableName}.",
+            Text = $"Click the path to choose the folder containing {GameInstallationLocator.GameExecutableName}.",
             AutoSize = true,
             ForeColor = MedievalTheme.TextMuted,
             Margin = new Padding(0, 0, 0, 10)
         });
-        var pathLabel = new Label
+        using var pathTip = new ToolTip();
+        var path = new Button
         {
+            AccessibleName = "Change game folder",
+            Margin = Padding.Empty,
             AutoSize = false,
             Dock = DockStyle.Fill,
             Height = 34,
             AutoEllipsis = true,
-            TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = MedievalTheme.Text,
-            BackColor = MedievalTheme.Input,
-            Padding = new Padding(9, 0, 9, 0),
+            UseMnemonic = false,
             Text = FindGamePath() ?? "Game folder not selected"
         };
-        layout.Controls.Add(pathLabel);
+        MedievalTheme.StyleSecondaryButton(path);
+        path.TextAlign = ContentAlignment.MiddleLeft;
+        path.Padding = new Padding(6, 0, 6, 0);
+        path.BackColor = MedievalTheme.Input;
+        path.Font = dialog.Font;
+        pathTip.SetToolTip(path, path.AccessibleName);
+        path.Click += (_, _) =>
+        {
+            if (SelectGameInstallPath()) path.Text = FindGamePath() ?? "Game folder not selected";
+        };
+        layout.Controls.Add(path);
         var lanRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 10, 0, 0) };
         lanRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         lanRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -3844,55 +3854,57 @@ public sealed partial class MainForm : Form
         mapPort.ValueChanged += (_, _) => ApplyMapLanPreferences();
         layout.Controls.Add(mapLanStatus);
         var camera = GameCameraPreferences.Load();
-        var cameraRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 5, Margin = new Padding(0, 10, 0, 0) };
+        var cameraRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 4, Margin = new Padding(0, 10, 0, 0) };
+        cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        for (var pair = 0; pair < 2; pair++)
-        {
-            cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
-        }
+        cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
         var customCamera = new MedievalToggleSwitch
         {
             Text = "Custom camera", AutoSize = true, Checked = camera.Enabled,
             ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0)
         };
         StyleCheckBox(customCamera);
-        MedievalNumericUpDown CameraInput(string name, int minimum, int maximum, int value)
+        var zoomSlider = new MedievalSlider
         {
-            var input = new MedievalNumericUpDown
-            {
-                Minimum = minimum, Maximum = maximum, Value = value,
-                Dock = DockStyle.Fill, AccessibleName = name, Margin = new Padding(5, 1, 0, 0),
-                BackColor = MedievalTheme.Input, ForeColor = MedievalTheme.Text, BorderStyle = BorderStyle.FixedSingle
-            };
-            MedievalTheme.StyleTextInput(input);
-            return input;
-        }
-        var zoom = CameraInput("Camera zoom distance", GameCameraPreferences.MinimumZoom, GameCameraPreferences.MaximumZoom, camera.Zoom);
-        var view = CameraInput("Camera view distance", GameCameraPreferences.MinimumView, GameCameraPreferences.MaximumView, camera.View);
+            Minimum = GameCameraPreferences.MinimumZoom, Maximum = GameCameraPreferences.MaximumZoom, Value = camera.Zoom,
+            Dock = DockStyle.Fill, AccessibleName = "Camera zoom slider", Margin = new Padding(5, 0, 0, 0)
+        };
+        StyleSlider(zoomSlider);
+        var zoom = new MedievalNumericUpDown
+        {
+            Minimum = GameCameraPreferences.MinimumZoom, Maximum = GameCameraPreferences.MaximumZoom, Value = camera.Zoom,
+            Dock = DockStyle.Fill, AccessibleName = "Camera zoom", Margin = new Padding(5, 1, 0, 0),
+            BackColor = MedievalTheme.Input, ForeColor = MedievalTheme.Text, BorderStyle = BorderStyle.FixedSingle
+        };
+        MedievalTheme.StyleTextInput(zoom);
         cameraRow.Controls.Add(customCamera, 0, 0);
-        cameraRow.Controls.Add(new Label { Text = "Zoom", AutoSize = true, ForeColor = MedievalTheme.TextMuted, Margin = new Padding(8, 5, 0, 0) }, 1, 0);
-        cameraRow.Controls.Add(zoom, 2, 0);
-        cameraRow.Controls.Add(new Label { Text = "View", AutoSize = true, ForeColor = MedievalTheme.TextMuted, Margin = new Padding(8, 5, 0, 0) }, 3, 0);
-        cameraRow.Controls.Add(view, 4, 0);
+        cameraRow.Controls.Add(new Label { Text = "Zoom", AutoSize = true, ForeColor = MedievalTheme.TextMuted, Margin = new Padding(16, 5, 0, 0) }, 1, 0);
+        cameraRow.Controls.Add(zoomSlider, 2, 0);
+        cameraRow.Controls.Add(zoom, 3, 0);
         layout.Controls.Add(cameraRow);
         var cameraStatus = new Label { AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted };
         void UpdateCameraStatus() => cameraStatus.Text = customCamera.Checked
-            ? "Used when launching from Mod Studio. High values can crash the game."
+            ? FormattableString.Invariant($"Zooms out {camera.Zoom / GameCameraPreferences.StockZoom:0.0} times as far as the original game.") +
+                (camera.Zoom > GameCameraPreferences.DefaultZoom ? " May cause glitches." : "")
             : "Off: the game's own camera is used.";
         void ApplyCameraPreferences()
         {
             camera.Enabled = customCamera.Checked;
             camera.Zoom = (int)zoom.Value;
-            camera.View = (int)view.Value;
             UpdateCameraStatus();
             try { camera.Save(); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { cameraStatus.Text = "The camera settings could not be saved."; }
         }
         UpdateCameraStatus();
         customCamera.CheckedChanged += (_, _) => ApplyCameraPreferences();
-        zoom.ValueChanged += (_, _) => ApplyCameraPreferences();
-        view.ValueChanged += (_, _) => ApplyCameraPreferences();
+        // Each control only raises its event when its value really changes, so they can update each other.
+        zoomSlider.ValueChanged += (_, _) => zoom.Value = zoomSlider.Value;
+        zoom.ValueChanged += (_, _) =>
+        {
+            zoomSlider.Value = (int)zoom.Value;
+            ApplyCameraPreferences();
+        };
         layout.Controls.Add(cameraStatus);
         var displayRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 10, 0, 0) };
         displayRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -3950,31 +3962,18 @@ public sealed partial class MainForm : Form
             UpdateDisplayStatus();
         };
         layout.Controls.Add(displayStatus);
-        var actions = new FlowLayoutPanel
-        {
-            AutoSize = true,
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false,
-            Margin = new Padding(0, 12, 0, 0)
-        };
-        var done = new Button { Text = "Done", AutoSize = false, Size = new Size(86, 30), DialogResult = DialogResult.OK };
-        var change = new Button { Text = "Change...", AutoSize = false, Size = new Size(100, 30) };
-        var geographyCredits = new Button { Text = "Geography credits", AutoSize = false, Size = new Size(150, 30) };
+        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 4, 0, 0) };
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var done = new Button { Text = "Done", AutoSize = false, Size = new Size(86, 30), Margin = Padding.Empty, DialogResult = DialogResult.OK };
+        var geographyCredits = new Button { Text = "Geography credits", AutoSize = false, Size = new Size(180, 30), Margin = Padding.Empty };
         MedievalTheme.StyleSecondaryButton(done);
         done.FlatAppearance.BorderColor = MedievalTheme.GoldBright;
         done.FlatAppearance.BorderSize = 2;
-        MedievalTheme.StyleSecondaryButton(change);
         MedievalTheme.StyleSecondaryButton(geographyCredits);
         geographyCredits.Click += (_, _) => ShowStateGeographyDetails(dialog);
-        change.Click += (_, _) =>
-        {
-            if (!SelectGameInstallPath()) return;
-            pathLabel.Text = FindGamePath() ?? "Game folder not selected";
-        };
-        actions.Controls.Add(done);
-        actions.Controls.Add(change);
-        actions.Controls.Add(geographyCredits);
+        actions.Controls.Add(geographyCredits, 0, 0);
+        actions.Controls.Add(done, 1, 0);
         layout.Controls.Add(actions);
         dialog.AcceptButton = done;
         dialog.CancelButton = done;

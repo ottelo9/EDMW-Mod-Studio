@@ -93,10 +93,14 @@ internal static class LanExportIntegrationVerification
                 Require(statuses.Length == 2, "Both receiver statuses are shown with listeners disabled in verification mode.");
                 Require(controls.OfType<CheckBox>().Count(control => control.Text is "Widescreen resolutions" or "Use DXVK (Vulkan)") == 2,
                     "Settings offers the widescreen and DXVK options.");
-                var actions = controls.Where(control => control is Button or CheckBox or NumericUpDown).ToArray();
+                var zoomSlider = controls.OfType<MedievalSlider>().Single();
+                var zoom = controls.OfType<NumericUpDown>().Single(control => control.AccessibleName == "Camera zoom");
+                Require(zoomSlider.Value == (int)zoom.Value && zoomSlider.Minimum == (int)zoom.Minimum && zoomSlider.Maximum == (int)zoom.Maximum,
+                    "The zoom slider and its number show the same value and range.");
+                var actions = controls.Where(control => control is Button or CheckBox or NumericUpDown or MedievalSlider).ToArray();
                 Require(actions.OfType<Button>().Where(control => control.Name != MedievalDialogFrame.CloseButtonName)
-                    .Select(control => control.Text).Order(StringComparer.Ordinal)
-                    .SequenceEqual(new[] { "Change...", "Done", "Geography credits" }), "All Settings actions remain present.");
+                    .Select(control => control.AccessibleName ?? control.Text).Order(StringComparer.Ordinal)
+                    .SequenceEqual(new[] { "Change game folder", "Done", "Geography credits" }), "All Settings actions remain present.");
                 foreach (var control in actions.Concat(statuses))
                 {
                     var bounds = BoundsInForm(dialog, control);

@@ -182,12 +182,15 @@ internal static class GameCameraPatch
     internal static void Verify()
     {
         var executable = CreateFixture();
-        var patches = Create(executable, new() { Enabled = true, Zoom = 30, View = 50 });
+        var patches = Create(executable, new() { Enabled = true, Zoom = 30 });
         Require(Encode(patches).StartsWith("00001014:D7A328C1:0000F0C1;00001018:ECD1D241:00004842;", StringComparison.Ordinal) &&
             patches.Count == 5, "Camera values must map to their loaded addresses.");
         Require(patches[3].Value == 0x00004842 &&
-            Create(executable, new() { Enabled = true, Zoom = 11, View = 27 })[3].Value == 0x00000C42,
+            Create(executable, new() { Enabled = true, Zoom = 11 })[3].Value == 0x00000C42,
             "Sound distance must follow the view distance without dropping below the original.");
+        for (var zoom = GameCameraPreferences.MinimumZoom; zoom <= GameCameraPreferences.MaximumZoom; zoom++)
+            Require(new GameCameraPreferences { Zoom = zoom }.View >= Math.Max(26.29f, zoom * 1.54f),
+                "The view distance must cover the whole screen at 16:9.");
         var legacy = (byte[])executable.Clone();
         byte[] legacyCode = [.. LegacyScalePrefix, 0x00, 0x00, 0x40, 0x40, .. LegacyScaleSuffix];
         legacyCode.CopyTo(legacy, 0x300);

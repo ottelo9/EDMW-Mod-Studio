@@ -9,7 +9,7 @@ EDMW Mod Studio is a Windows tool for creating maps and civilization edits for *
 - Fixes a startup crash that occurs when the toolbar does not fit the initial window width.
 - Starts in a normal window instead of maximized.
 - Finds the game on any local drive, and adds a Settings button to the start page.
-- Adds an optional custom camera zoom and view distance, based on the values found by j-frei's [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger).
+- Adds an optional custom camera zoom, based on the values found by j-frei's [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger).
 - Adds an optional setting that unlocks widescreen resolutions in the game's video options.
 - Adds an optional setting that runs the game through [DXVK](https://github.com/doitsujin/dxvk) (Vulkan), which makes 2560x1440 usable.
 - Builds the executable, and optionally a release, with a manually started GitHub Actions workflow.

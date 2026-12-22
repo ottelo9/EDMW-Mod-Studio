@@ -48,7 +48,9 @@ The native launchers accept only the executable with SHA-256 `9A713D50...AF4AE3`
 `Generation/GameCameraPatch.cs` finds the constants by byte pattern and changes them only in the memory of the suspended game. Paths 2 and 3 pass the patches in `EDMW_STUDIO_PATCHES`, read by `native/Common/LaunchPatches.h`; keep both formats in step.
 
 - In-game zoom is -10.54 and view (rear clipping) 26.29 originally. The sound fade range is 27 to 35 and is scaled with the view distance.
-- The defaults 30 and 50 follow [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger). Its [issue 1](https://github.com/j-frei/EmpiresDMWZoomChanger/issues/1) reports smearing with view 260 at zoom factor 3, and good results with view 50.
+- Only the zoom is a setting. `GameCameraPreferences.View` derives the view distance from it, through the original values and the tested pair 30 and 50.
+- The game multiplies the view distance by 0.6 to 1, depending on the current camera height. The field of view is 55.06 degrees horizontally, and the camera angle is 40, 50 or 60 degrees. The top of the screen therefore needs a view distance of 1.54 times the zoom at 16:9, and 1.87 times at 4:3 (at 40 degrees); with less, fog shows there.
+- The pair 30 and 50 follows [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger). Its [issue 1](https://github.com/j-frei/EmpiresDMWZoomChanger/issues/1) reports smearing with view 260 at zoom factor 3, and good results with view 50.
 - The 2020 version of that tool appends a `.text2` section that multiplies the zoom by a factor; the patch sets it to 1. The 2026 version changes the constants directly.
 - That tool is LGPL-3.0: use its findings with credit, but do not copy its code.
 

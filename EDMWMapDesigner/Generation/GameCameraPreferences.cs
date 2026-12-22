@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace EDMWMapDesigner.Generation;
 
@@ -8,15 +9,21 @@ internal sealed class GameCameraPreferences
     public const int MinimumZoom = 11;
     public const int MaximumZoom = 45;
     public const int DefaultZoom = 30;
-    public const int MinimumView = 27;
-    public const int MaximumView = 90;
-    public const int DefaultView = 50;
+    public const float StockZoom = 10.54f;
+    private const float StockView = 26.29f;
+    private const float DefaultView = 50;
 
     public bool Enabled { get; set; }
-    /// <summary>Camera distance; the unmodified game uses about 10.5.</summary>
+    /// <summary>Largest camera distance; the unmodified game uses about 10.5.</summary>
     public int Zoom { get; set; } = DefaultZoom;
-    /// <summary>Rear clipping distance; the unmodified game uses about 26.3.</summary>
-    public int View { get; set; } = DefaultView;
+    /// <summary>
+    /// Rear clipping distance, derived from the zoom: a line through the original values and the tested pair 30 and 50,
+    /// then in proportion. At 16:9 and the flattest camera angle, the top of the screen needs 1.54 times the zoom.
+    /// </summary>
+    [JsonIgnore]
+    public float View => MathF.Round(Math.Max(
+        StockView + (Zoom - StockZoom) * (DefaultView - StockView) / (DefaultZoom - StockZoom),
+        Zoom * DefaultView / DefaultZoom), 1);
     /// <summary>Lists resolutions other than 4:3 in the game's video options.</summary>
     public bool Widescreen { get; set; }
     /// <summary>Runs the game through the bundled DXVK, see <see cref="DxvkFiles"/>.</summary>
@@ -34,7 +41,6 @@ internal sealed class GameCameraPreferences
             var settings = JsonSerializer.Deserialize<GameCameraPreferences>(data) ?? new();
             settings.DxvkPlaced ??= [];
             settings.Zoom = Math.Clamp(settings.Zoom, MinimumZoom, MaximumZoom);
-            settings.View = Math.Clamp(settings.View, MinimumView, MaximumView);
             return settings;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return new(); }
