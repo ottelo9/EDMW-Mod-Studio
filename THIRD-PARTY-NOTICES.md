@@ -1,6 +1,6 @@
 # Third-party software notices
 
-EDMW Mod Studio v1.5.0 includes the following third-party components for direct WebRTC gameplay, and DXVK for the optional Vulkan graphics. Their licenses remain with their respective authors.
+EDMW Mod Studio v1.5.1 includes the following third-party components for direct WebRTC gameplay, and DXVK for the optional Vulkan graphics. Their licenses remain with their respective authors.
 
 | Component | Version / use | License and project |
 |---|---|---|
