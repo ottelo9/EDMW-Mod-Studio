@@ -37,6 +37,8 @@ public sealed class MapDelta
     public bool GenerationSeedChanged { get; set; }
     public int? GenerationSeed { get; set; }
     public bool? PreserveCoastline { get; set; }
+    // The standard amounts are sent as such; an omitted value means unchanged.
+    public ResourceAmounts? ResourceAmounts { get; set; }
 
     public static MapDelta? Create(MapProject before, MapProject after)
     {
@@ -60,8 +62,12 @@ public sealed class MapDelta
         var varianceChanged = before.Variance != after.Variance;
         var generationSeedChanged = before.GenerationSeed != after.GenerationSeed;
         var coastlineChanged = before.PreserveCoastline != after.PreserveCoastline;
+        var beforeAmounts = before.ResourceAmounts ?? Models.ResourceAmounts.Standard;
+        var afterAmounts = after.ResourceAmounts ?? Models.ResourceAmounts.Standard;
+        var amountsChanged = beforeAmounts != afterAmounts;
         if (changed.Length == 0 && !resourcesChanged && !playerStartsChanged &&
-            !nameChanged && !authorChanged && !varianceChanged && !generationSeedChanged && !coastlineChanged)
+            !nameChanged && !authorChanged && !varianceChanged && !generationSeedChanged && !coastlineChanged &&
+            !amountsChanged)
             return null;
 
         return new MapDelta
@@ -90,7 +96,8 @@ public sealed class MapDelta
             Variance = varianceChanged ? after.Variance : null,
             GenerationSeedChanged = generationSeedChanged,
             GenerationSeed = generationSeedChanged ? after.GenerationSeed : null,
-            PreserveCoastline = coastlineChanged ? after.PreserveCoastline : null
+            PreserveCoastline = coastlineChanged ? after.PreserveCoastline : null,
+            ResourceAmounts = amountsChanged ? afterAmounts : null
         };
     }
 
@@ -136,6 +143,7 @@ public sealed class MapDelta
         if (Variance.HasValue) candidate.Variance = Variance.Value;
         if (GenerationSeedChanged) candidate.GenerationSeed = GenerationSeed;
         if (PreserveCoastline.HasValue) candidate.PreserveCoastline = PreserveCoastline.Value;
+        if (ResourceAmounts is not null) candidate.ResourceAmounts = ResourceAmounts;
         candidate.Validate();
         CopyProject(candidate, project);
     }
@@ -242,6 +250,7 @@ public sealed class MapDelta
         destination.Variance = source.Variance;
         destination.GenerationSeed = source.GenerationSeed;
         destination.PreserveCoastline = source.PreserveCoastline;
+        destination.ResourceAmounts = source.ResourceAmounts;
         destination.ManualResources = source.ManualResources;
         destination.ManualPlayerStarts = source.ManualPlayerStarts;
         destination.Cells = source.Cells;

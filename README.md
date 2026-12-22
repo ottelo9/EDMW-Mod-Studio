@@ -12,6 +12,8 @@ EDMW Mod Studio is a Windows tool for creating maps and civilization edits for *
 - Adds an optional custom camera zoom, based on the values found by j-frei's [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger).
 - Adds an optional setting that unlocks widescreen resolutions in the game's video options.
 - Adds an optional setting that runs the game through [DXVK](https://github.com/doitsujin/dxvk) (Vulkan), which makes 2560x1440 usable.
+- Adds an optional setting that skips the two intro videos when the game starts.
+- Lets each map set how much gold, stone, wood and food its resources contain (25 to 400 %).
 - Adds a setting that removes the stored CD key, so that the game asks for a new one.
 - Shows its version on the start page and can update itself from the releases of this fork.
 - Fits its windows and dialogs to the Windows display scaling (125 %, 150 %).

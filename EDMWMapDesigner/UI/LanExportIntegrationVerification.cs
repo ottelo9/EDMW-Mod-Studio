@@ -23,7 +23,8 @@ internal static class LanExportIntegrationVerification
         Require(!toolbar.Items.Cast<ToolStripItem>().Any(item => item.Text?.Contains("Installer", StringComparison.OrdinalIgnoreCase) == true) &&
             !Descendants(main).OfType<CheckBox>().Any(control => control.Text.Contains("Run installer", StringComparison.OrdinalIgnoreCase)),
             "Map export exposes LAN and friends delivery and has no installer action or run-installer toggle.");
-        foreach (var size in new[] { new Size(1200, 760), new Size(1920, 1080) })
+        Require(main.Controls.GetChildIndex(toolbar) == 0, "The toolbar lies above the workspace.");
+        foreach (var size in new[] { new Size(MedievalTheme.Scaled(1024), MedievalTheme.Scaled(614)), new Size(1200, 760), new Size(1920, 1080) })
         {
             main.ClientSize = size;
             PerformLayouts(main);
@@ -32,7 +33,9 @@ internal static class LanExportIntegrationVerification
             Require(toolbar.Visible && export.Available && export.Visible && export.Enabled &&
                 export.Placement == ToolStripItemPlacement.Main && toolbar.ClientRectangle.Contains(export.Bounds),
                 $"The map Export over LAN button is visible and directly reachable at {size.Width} pixels.");
-            SaveSnapshot(toolbar, Path.Combine(outputDirectory, size.Width == 1920 ? "map-toolbar.png" : "map-toolbar-1200.png"));
+            Require(toolbar.Items.Cast<ToolStripItem>().All(item => !item.Available || item.Placement == ToolStripItemPlacement.Main),
+                $"No toolbar action moves to the overflow menu at {size.Width} pixels.");
+            SaveSnapshot(toolbar, Path.Combine(outputDirectory, size.Width == 1920 ? "map-toolbar.png" : $"map-toolbar-{size.Width}.png"));
             checks.Add($"Map Export over LAN is directly reachable at {size.Width} pixels without activating export or collaboration.");
         }
 
@@ -77,7 +80,7 @@ internal static class LanExportIntegrationVerification
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new Point(-30000, -30000);
                 PerformLayouts(dialog);
-                Require(dialog.ClientSize == new Size(MedievalTheme.Scaled(602), MedievalTheme.Scaled(556)), "LAN receiver settings preserve the 600 × 522 content area inside the shared frame.");
+                Require(dialog.ClientSize == new Size(MedievalTheme.Scaled(602), MedievalTheme.Scaled(586)), "LAN receiver settings preserve the 600 × 552 content area inside the shared frame.");
                 var controls = Descendants(dialog).ToArray();
                 var caption = controls.Single(control => control.Name == MedievalDialogFrame.CaptionName);
                 Require(dialog.FormBorderStyle == FormBorderStyle.None && dialog.BackColor == MedievalTheme.BorderStrong &&
@@ -91,8 +94,8 @@ internal static class LanExportIntegrationVerification
                     "Both independent LAN receiver port controls cover valid TCP ports.");
                 var statuses = controls.OfType<Label>().Where(control => control.Text == "Receiving off").ToArray();
                 Require(statuses.Length == 2, "Both receiver statuses are shown with listeners disabled in verification mode.");
-                Require(controls.OfType<CheckBox>().Count(control => control.Text is "Widescreen resolutions" or "Use DXVK (Vulkan)") == 2,
-                    "Settings offers the widescreen and DXVK options.");
+                Require(controls.OfType<CheckBox>().Count(control => control.Text is "Widescreen resolutions" or "Use DXVK (Vulkan)" or "Skip intros") == 3,
+                    "Settings offers the widescreen, DXVK and intro options.");
                 var zoomSlider = controls.OfType<MedievalSlider>().Single();
                 var zoom = controls.OfType<NumericUpDown>().Single(control => control.AccessibleName == "Camera zoom");
                 Require(zoomSlider.Value == (int)zoom.Value && zoomSlider.Minimum == (int)zoom.Minimum && zoomSlider.Maximum == (int)zoom.Maximum,
@@ -116,7 +119,7 @@ internal static class LanExportIntegrationVerification
                     "Civilization and map receiver controls occupy separate rows.");
                 SaveSnapshot(dialog, Path.Combine(outputDirectory, "lan-settings.png"));
                 verified = true;
-                checks.Add("Themed Settings shows separate civilization/map receiver toggles, ports and statuses with all actions inside the preserved 600 × 522 content area.");
+                checks.Add("Themed Settings shows separate civilization/map receiver toggles, ports and statuses with all actions inside the preserved 600 × 552 content area.");
             }
             catch (Exception error) { failure = error; }
             finally

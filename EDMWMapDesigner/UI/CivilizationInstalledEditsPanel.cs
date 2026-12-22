@@ -48,7 +48,7 @@ internal sealed class CivilizationInstalledEditsPanel : UserControl
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 88));
         header.Controls.Add(new DashboardDisplayLabel
         {
-            Text = "CIVILIZATION EDITS", Dock = DockStyle.Fill,
+            Text = "CIVILIZATION EDITS", FitText = "CIVILIZATION EDITS", Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft, ForeColor = MedievalTheme.Text,
             Font = MedievalTheme.DisplayFont(14), Margin = Padding.Empty
         }, 0, 0);

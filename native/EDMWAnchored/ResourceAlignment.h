@@ -122,6 +122,37 @@ struct CliffHeightSummary {
 
 constexpr uint32_t kPreserveCoastlineFlag = 0x00000010u;
 constexpr uint32_t kForcedElevationCliffMaskFlag = 0x00000020u;
+constexpr uint32_t kResourceAmountsFlag = 0x00000040u;
+
+// Percentages in payload order. Resource types are those of the game's object data.
+struct ResourceAmounts {
+    uint16_t gold = 100;
+    uint16_t stone = 100;
+    uint16_t wood = 100;
+    uint16_t food = 100;
+};
+static_assert(sizeof(ResourceAmounts) == 8, "payload layout");
+
+constexpr bool IsValidResourcePercent(uint32_t percent) {
+    return percent >= 25 && percent <= 400 && percent % 25 == 0;
+}
+
+constexpr bool IsValidResourceAmounts(const ResourceAmounts& amounts) {
+    return IsValidResourcePercent(amounts.gold) && IsValidResourcePercent(amounts.stone) &&
+           IsValidResourcePercent(amounts.wood) && IsValidResourcePercent(amounts.food);
+}
+
+constexpr uint32_t ResourcePercent(const ResourceAmounts& amounts, uint32_t resourceType) {
+    return resourceType == 2 ? amounts.food : resourceType == 3 ? amounts.wood :
+           resourceType == 4 ? amounts.stone : resourceType == 5 ? amounts.gold : 100u;
+}
+
+// Integer arithmetic, so that every computer in a match gets the same amount.
+constexpr int32_t ScaledResourceAmount(int32_t amount, uint32_t percent) {
+    if (amount <= 0 || percent == 100) return amount;
+    const int64_t scaled = (static_cast<int64_t>(amount) * percent + 50) / 100;
+    return scaled < 1 ? 1 : scaled > INT32_MAX ? INT32_MAX : static_cast<int32_t>(scaled);
+}
 
 constexpr bool PreservesAuthoredCoastline(uint32_t flags) {
     return (flags & kPreserveCoastlineFlag) != 0;

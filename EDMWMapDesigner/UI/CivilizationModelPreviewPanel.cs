@@ -25,6 +25,7 @@ internal sealed class CivilizationModelPreviewPanel : UserControl
     private readonly FlowLayoutPanel _animations = new() { Dock = DockStyle.Fill, AutoScroll = true, WrapContents = true, Margin = Padding.Empty };
     private readonly TableLayoutPanel _animationSection;
     private readonly RowStyle _animationRow;
+    private readonly RowStyle _captionRow;
     private readonly System.Windows.Forms.Timer _animationTimer = new() { Interval = 33 };
     private readonly Stopwatch _playbackClock = new();
     private readonly List<Control> _visibilityOwners = [];
@@ -50,14 +51,16 @@ internal sealed class CivilizationModelPreviewPanel : UserControl
         BackColor = MedievalTheme.Sidebar;
         Padding = new Padding(1);
         Height = 390;
-        MinimumSize = new Size(290, 320);
+        MinimumSize = new Size(290, 200);
         Font = MedievalTheme.UiFont(8.5f);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Margin = Padding.Empty, Padding = new Padding(8), BackColor = MedievalTheme.Sidebar };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 25));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 23));
+        _captionRow = new RowStyle(SizeType.Absolute, 23);
+        layout.RowStyles.Add(_captionRow);
         _animationRow = new RowStyle(SizeType.Absolute, 0);
         layout.RowStyles.Add(_animationRow);
+        SizeChanged += (_, _) => FitRows();
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -196,7 +199,7 @@ internal sealed class CivilizationModelPreviewPanel : UserControl
                 _animations.Controls.Add(check);
             }
             _animationSection.Visible = valid.Length > 0;
-            _animationRow.Height = valid.Length > 0 ? 96 * MedievalTheme.ScaleOf(this) : 0;
+            FitRows();
             // The resting pose should be the unit's standing state, when it is defined.
             var idle = valid.FirstOrDefault(clip => clip.Name.Equals("Idle", StringComparison.OrdinalIgnoreCase)
                 || clip.Name.Equals("Stand", StringComparison.OrdinalIgnoreCase));
@@ -207,6 +210,16 @@ internal sealed class CivilizationModelPreviewPanel : UserControl
             _animations.ResumeLayout(true);
             _updatingAnimations = false;
         }
+    }
+
+    // In a low window the file name and the scrolling list of animations leave their space to the model.
+    private void FitRows()
+    {
+        var scale = MedievalTheme.ScaleOf(this);
+        var low = Height < 300 * scale;
+        _captionRow.Height = low ? 0 : 23 * scale;
+        _caption.Visible = !low;
+        _animationRow.Height = _animations.Controls.Count == 0 ? 0 : (low ? 52 : 96) * scale;
     }
 
     private void ChangeAnimationSelection()

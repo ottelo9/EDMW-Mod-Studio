@@ -323,6 +323,7 @@ internal static class Program
             DxvkFiles.Verify();
             Networking.AppUpdater.Verify();
             Generation.GameCdKey.Verify();
+            Generation.GameFocus.Verify();
             var project = MapProject.CreateDefault(16);
             for (var y = 3; y < 13; y++)
                 for (var x = 3; x < 13; x++)
@@ -410,6 +411,7 @@ internal static class Program
             VerifySeededMapVariety();
             VerifyGenerationSeedMetadata();
             VerifyCoastlinePolicyPersistence();
+            VerifyResourceAmounts();
             VerifyUsStateBrushes();
             VerifyUsStateFeatures();
             VerifyCliffPersistence();
@@ -1428,6 +1430,48 @@ internal static class Program
         }
     }
 
+    private static void VerifyResourceAmounts()
+    {
+        var project = MapProject.CreateDefault(16);
+        var standardId = AnchorPackage.MapId(project);
+        project.ResourceAmounts = new ResourceAmounts();
+        if (AnchorPackage.MapId(project) != standardId || project.ResourceAmounts is not null)
+            throw new InvalidOperationException("Standard resource amounts changed the map identity.");
+        var folder = Directory.CreateTempSubdirectory("edmw-amount-test-").FullName;
+        try
+        {
+            var standardLength = new FileInfo(AnchorPackage.Write(project, folder)).Length;
+            var changed = project.Clone();
+            changed.ResourceAmounts = new ResourceAmounts(200, 50, 400, 25);
+            var delta = MapDelta.Create(project, changed)
+                ?? throw new InvalidOperationException("A resource amount edit did not create a delta.");
+            var back = MapDelta.Create(changed, project)
+                ?? throw new InvalidOperationException("Resetting the resource amounts did not create a delta.");
+            var received = project.Clone();
+            JsonSerializer.Deserialize<MapDelta>(JsonSerializer.SerializeToUtf8Bytes(delta))!.ApplyTo(received);
+            AssertEquivalentProjectState(changed, received, "Resource amounts did not synchronize.");
+            JsonSerializer.Deserialize<MapDelta>(JsonSerializer.SerializeToUtf8Bytes(back))!.ApplyTo(received);
+            AssertEquivalentProjectState(project, received, "Resource amounts did not reset.");
+            var file = Path.Combine(folder, "amounts.edmwmap");
+            changed.Save(file);
+            AssertEquivalentProjectState(changed, MapProject.Load(file), "Resource amounts did not save/load.");
+            var bytes = File.ReadAllBytes(AnchorPackage.Write(changed, folder));
+            // native/EDMWAnchored reads gold, stone, wood and food as 16-bit percentages at the end.
+            if (bytes.Length != standardLength + ResourceAmounts.ByteLength ||
+                (BitConverter.ToUInt32(bytes, 24) & AnchorPackage.ResourceAmountsFlag) == 0 ||
+                !bytes.AsSpan(^ResourceAmounts.ByteLength).SequenceEqual(new byte[] { 200, 0, 50, 0, 0x90, 1, 25, 0 }))
+                throw new InvalidOperationException("The payload does not contain the resource amounts.");
+            foreach (var invalid in new[] { 0, 110, 425 })
+            {
+                changed.ResourceAmounts = new ResourceAmounts(Gold: invalid);
+                try { changed.Validate(); }
+                catch (InvalidDataException) { continue; }
+                throw new InvalidOperationException("An invalid resource amount was accepted.");
+            }
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     private static void VerifySeededMapVariety()
     {
         const int size = 128;
@@ -1796,6 +1840,7 @@ internal static class Program
             expected.GridSize != actual.GridSize || expected.Variance != actual.Variance ||
             expected.GenerationSeed != actual.GenerationSeed ||
             expected.PreserveCoastline != actual.PreserveCoastline ||
+            expected.ResourceAmounts != actual.ResourceAmounts ||
             !expected.Cells.SequenceEqual(actual.Cells) ||
             !expected.ComponentRoles.SequenceEqual(actual.ComponentRoles) ||
             !expected.RampMask.SequenceEqual(actual.RampMask) ||

@@ -1,0 +1,88 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace EDMWMapDesigner.Generation;
+
+/// <summary>
+/// Hands the focus to a newly started game. EDMW takes exclusive mouse and keyboard access when its menu opens, which
+/// Windows only grants to the foreground window. If that fails, the game tries again only after a window switch, so its
+/// menu does not react until Alt+Tab is pressed twice.
+/// </summary>
+internal static class GameFocus
+{
+    private const int IntervalMilliseconds = 200;
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(40);
+    // The menu opens within this time after the game window has come to the front.
+    private static readonly TimeSpan Settled = TimeSpan.FromSeconds(15);
+
+    /// <summary>Watches the running game while it loads. Never throws, because the game itself has already started.</summary>
+    public static async Task WatchAsync()
+    {
+        var name = Path.GetFileNameWithoutExtension(GameInstallationLocator.GameExecutableName);
+        var elapsed = Stopwatch.StartNew();
+        var focused = new Stopwatch();
+        while (elapsed.Elapsed < Limit && focused.Elapsed < Settled)
+        {
+            try
+            {
+                var processes = Process.GetProcessesByName(name);
+                try
+                {
+                    if (processes.FirstOrDefault() is { } game)
+                    {
+                        var foreground = ForegroundProcess();
+                        if (foreground == game.Id) focused.Start();
+                        else
+                        {
+                            focused.Reset();
+                            var window = game.MainWindowHandle;
+                            if (window != 0 && IsWindowVisible(window) && MayActivate(foreground, game.Id, Environment.ProcessId))
+                            {
+                                _ = AllowSetForegroundWindow((uint)game.Id);
+                                _ = SetForegroundWindow(window);
+                            }
+                        }
+                    }
+                }
+                finally { foreach (var process in processes) process.Dispose(); }
+            }
+            catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            await Task.Delay(IntervalMilliseconds).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Takes the focus only from Mod Studio or from no window at all, never from another program.</summary>
+    private static bool MayActivate(int foreground, int game, int own) => foreground != game && (foreground == 0 || foreground == own);
+
+    internal static void Verify()
+    {
+        if (!MayActivate(1, 2, 1) || !MayActivate(0, 2, 1) || MayActivate(2, 2, 1) || MayActivate(3, 2, 1))
+            throw new InvalidOperationException("The game may take the focus only from Mod Studio.");
+    }
+
+    private static int ForegroundProcess()
+    {
+        var window = GetForegroundWindow();
+        if (window == 0) return 0;
+        _ = GetWindowThreadProcessId(window, out var process);
+        return (int)process;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint window, out uint process);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(nint window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool AllowSetForegroundWindow(uint process);
+}

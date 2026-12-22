@@ -17,6 +17,8 @@ public static class AnchorPackage
     public const uint ManualFaunaPlacementFlag = 0x00000008;
     public const uint PreserveCoastlineFlag = 0x00000010;
     public const uint ForcedCliffMaskFlag = 0x00000020;
+    public const uint ResourceAmountsFlag = 0x00000040;
+    public const uint KnownFlags = 0x0000007F;
     private const uint ExistingPlacementFlags = PaintedTreeMaskFlag |
                                                  ManualResourcePlacementFlag |
                                                  ManualPlayerStartPlacementFlag;
@@ -47,6 +49,11 @@ public static class AnchorPackage
             hash.AppendData([(byte)ForcedCliffMaskFlag]);
             hash.AppendData(map.CliffMask);
         }
+        if (map.ResourceAmounts is { } amounts)
+        {
+            hash.AppendData([(byte)ResourceAmountsFlag]);
+            hash.AppendData(amounts.ToBytes());
+        }
         var id = BitConverter.ToUInt32(hash.GetHashAndReset()) & IdMask;
         return id == 0 ? 1u : id;
     }
@@ -69,6 +76,7 @@ public static class AnchorPackage
             : ExistingPlacementFlags;
         if (map.PreserveCoastline) flags |= PreserveCoastlineFlag;
         if (map.CliffMask.Any(value => value != 0)) flags |= ForcedCliffMaskFlag;
+        if (map.ResourceAmounts is not null) flags |= ResourceAmountsFlag;
         return flags;
     }
 
@@ -119,8 +127,9 @@ public static class AnchorPackage
         var resources = ToResourceBytes(map);
         var playerStarts = ToPlayerStartBytes(map);
         var cliffs = ToCliffBytes(map);
+        var amounts = ToAmountBytes(map);
         var checksum = ComputeChecksum(terrain, map.ComponentRoles, elevation, map.RampMask,
-            cliffs, resources, playerStarts);
+            cliffs, resources, playerStarts, amounts);
         var folder = Path.Combine(Path.GetFullPath(randomMapScriptsFolder), DataFolderName);
         Directory.CreateDirectory(folder);
         var target = Path.Combine(folder, FileName(map));
@@ -166,6 +175,7 @@ public static class AnchorPackage
                 writer.Write(resources);
                 writer.Write((uint)map.ManualPlayerStarts.Count);
                 writer.Write(playerStarts);
+                writer.Write(amounts);
                 writer.Flush();
                 stream.Flush(true);
             }
@@ -191,9 +201,10 @@ public static class AnchorPackage
         var resources = ToResourceBytes(map);
         var playerStarts = ToPlayerStartBytes(map);
         var cliffs = ToCliffBytes(map);
+        var amounts = ToAmountBytes(map);
         var expectedLength = HeaderSize + terrain.Length + map.ComponentRoles.Length +
                              elevation.Length + map.RampMask.Length + cliffs.Length + sizeof(uint) + resources.Length +
-                             sizeof(uint) + playerStarts.Length;
+                             sizeof(uint) + playerStarts.Length + amounts.Length;
         using var stream = File.OpenRead(path);
         if (stream.Length != expectedLength)
             throw new InvalidDataException("The generated terrain payload has an invalid length.");
@@ -217,6 +228,7 @@ public static class AnchorPackage
         var actualResources = reader.ReadBytes(resources.Length);
         var playerStartCount = reader.ReadUInt32();
         var actualPlayerStarts = reader.ReadBytes(playerStarts.Length);
+        var actualAmounts = reader.ReadBytes(amounts.Length);
         if (!actualTerrain.AsSpan().SequenceEqual(terrain) ||
             !actualRoles.AsSpan().SequenceEqual(map.ComponentRoles) ||
             !actualElevation.AsSpan().SequenceEqual(elevation) ||
@@ -225,8 +237,9 @@ public static class AnchorPackage
             !actualResources.AsSpan().SequenceEqual(resources) ||
             playerStartCount != map.ManualPlayerStarts.Count ||
             !actualPlayerStarts.AsSpan().SequenceEqual(playerStarts) ||
+            !actualAmounts.AsSpan().SequenceEqual(amounts) ||
             expectedChecksum != ComputeChecksum(actualTerrain, actualRoles, actualElevation, actualRamps,
-                actualCliffs, actualResources, actualPlayerStarts))
+                actualCliffs, actualResources, actualPlayerStarts, actualAmounts))
             throw new InvalidDataException("The generated terrain payload failed its integrity check.");
     }
 
@@ -247,6 +260,9 @@ public static class AnchorPackage
     // Version 7 payloads add this array only when its flag is set, retaining old payloads unchanged.
     private static byte[] ToCliffBytes(MapProject map) =>
         map.CliffMask.Any(value => value != 0) ? map.CliffMask : [];
+
+    // Like the cliffs, this section exists only when its flag is set.
+    private static byte[] ToAmountBytes(MapProject map) => map.ResourceAmounts?.ToBytes() ?? [];
 
     private static byte[] ToResourceBytes(MapProject map)
     {
@@ -280,7 +296,8 @@ public static class AnchorPackage
     private static uint ComputeChecksum(ReadOnlySpan<byte> terrain, ReadOnlySpan<byte> roles,
                                         ReadOnlySpan<byte> elevation, ReadOnlySpan<byte> ramps,
                                         ReadOnlySpan<byte> cliffs,
-                                        ReadOnlySpan<byte> resources, ReadOnlySpan<byte> playerStarts)
+                                        ReadOnlySpan<byte> resources, ReadOnlySpan<byte> playerStarts,
+                                        ReadOnlySpan<byte> amounts)
     {
         const uint offsetBasis = 2166136261;
         const uint prime = 16777619;
@@ -292,6 +309,7 @@ public static class AnchorPackage
         foreach (var value in cliffs) hash = (hash ^ value) * prime;
         foreach (var value in resources) hash = (hash ^ value) * prime;
         foreach (var value in playerStarts) hash = (hash ^ value) * prime;
+        foreach (var value in amounts) hash = (hash ^ value) * prime;
         return hash;
     }
 

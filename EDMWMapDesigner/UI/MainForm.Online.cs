@@ -313,6 +313,7 @@ public sealed partial class MainForm
             AttachOnlineGameBridge(bridge);
             if (!_verificationMode && !await bridge.BringGameWindowToFrontAsync(_onlineLifetime.Token))
                 throw new InvalidOperationException("EDMW started, but Windows could not show its native game window.");
+            if (!_verificationMode) _ = Generation.GameFocus.WatchAsync();
 
             var hostMember = room.Members.FirstOrDefault(member => member.Profile.UserId == user.UserId)
                 ?? throw new InvalidDataException("The designated EDMW host is no longer in this room.");
@@ -437,6 +438,7 @@ public sealed partial class MainForm
             AttachOnlineGameBridge(bridge);
             if (!_verificationMode && !await bridge.BringGameWindowToFrontAsync(_onlineLifetime.Token))
                 throw new InvalidOperationException("EDMW started, but Windows could not show its native game window.");
+            if (!_verificationMode) _ = Generation.GameFocus.WatchAsync();
             var status = bridge.ProviderStatusMessage ?? "EDMW's native UI is open with the room network bridge configured.";
             PublishOnlineRoomStartStatus(status + $" Host Join by IP address: {expectedAddress}.");
             SendOnlineSessionStatus(fromUserId, OnlineGameSessionFrameType.GameReady, launch.SessionId,

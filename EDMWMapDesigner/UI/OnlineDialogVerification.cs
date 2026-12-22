@@ -20,7 +20,7 @@ internal static class OnlineDialogVerification
             foreach (var mapWorkspace in new[] { false, true })
             {
                 main.ShowWorkspaceForVerification(mapWorkspace);
-                foreach (var size in new[] { new Size(1200, 760), new Size(1920, 1080) })
+                foreach (var size in new[] { new Size(MedievalTheme.Scaled(1024), MedievalTheme.Scaled(614)), new Size(1200, 760), new Size(1920, 1080) })
                 {
                     main.ClientSize = size;
                     LayoutAll(main);

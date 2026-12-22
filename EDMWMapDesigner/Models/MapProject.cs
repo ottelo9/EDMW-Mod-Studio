@@ -20,6 +20,8 @@ public sealed class MapProject
     public int? GenerationSeed { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool PreserveCoastline { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ResourceAmounts? ResourceAmounts { get; set; }
     public List<ManualResource> ManualResources { get; set; } = [];
     public List<ManualPlayerStart> ManualPlayerStarts { get; set; } = [];
     public int[] Cells { get; set; } = [];
@@ -90,6 +92,7 @@ public sealed class MapProject
         Variance = Variance,
         GenerationSeed = GenerationSeed,
         PreserveCoastline = PreserveCoastline,
+        ResourceAmounts = ResourceAmounts,
         ManualResources = ManualResources.Select(resource => resource.Clone()).ToList(),
         ManualPlayerStarts = ManualPlayerStarts.Select(start => start.Clone()).ToList(),
         Cells = (int[])Cells.Clone(),
@@ -210,6 +213,8 @@ public sealed class MapProject
                 throw new InvalidDataException("Cliffs must use mountain terrain.");
         }
         Variance = Math.Clamp(Variance, 0, 50);
+        ResourceAmounts?.Validate();
+        ResourceAmounts = ResourceAmounts?.OrNullWhenStandard();
         ManualResources ??= [];
         if (ManualResources.Any(resource => !Enum.IsDefined(resource.Kind) ||
             resource.X < 0 || resource.Y < 0 || resource.X >= GridSize || resource.Y >= GridSize ||

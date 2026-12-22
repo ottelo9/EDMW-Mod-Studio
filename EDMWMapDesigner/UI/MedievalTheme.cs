@@ -278,8 +278,22 @@ internal sealed class DashboardActionIcon : PictureBox
 
 internal sealed class DashboardDisplayLabel : Label
 {
+    /// <summary>Reduces the font until this text fits on one line. Labels with the same value keep the same size.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public string? FitText { get; init; }
+
+    private Font FittingFont(Graphics graphics)
+    {
+        var width = FitText is null ? 0 : TextRenderer.MeasureText(graphics, FitText, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+        var available = Width - Padding.Horizontal - 4;
+        return width <= available || available <= 0
+            ? (Font)Font.Clone()
+            : new Font(Font.FontFamily, Font.Size * Math.Max(0.6f, (float)available / width * 0.98f), Font.Style, Font.Unit);
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
+        using var font = FittingFont(e.Graphics);
         var flags = TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis;
         flags |= TextAlign switch
         {
@@ -297,9 +311,9 @@ internal sealed class DashboardDisplayLabel : Label
         var bounds = Rectangle.FromLTRB(Padding.Left, Padding.Top, Width - Padding.Right, Height - Padding.Bottom);
         var shadowBounds = new Rectangle(bounds.X + 1, bounds.Y + 2, bounds.Width, bounds.Height);
         var highlightBounds = new Rectangle(bounds.X, bounds.Y - 1, bounds.Width, bounds.Height);
-        TextRenderer.DrawText(e.Graphics, Text, Font, shadowBounds, Color.FromArgb(210, 0, 0, 0), flags);
-        TextRenderer.DrawText(e.Graphics, Text, Font, highlightBounds, Color.FromArgb(72, MedievalTheme.GoldBright), flags);
-        TextRenderer.DrawText(e.Graphics, Text, Font, bounds, ForeColor, flags);
+        TextRenderer.DrawText(e.Graphics, Text, font, shadowBounds, Color.FromArgb(210, 0, 0, 0), flags);
+        TextRenderer.DrawText(e.Graphics, Text, font, highlightBounds, Color.FromArgb(72, MedievalTheme.GoldBright), flags);
+        TextRenderer.DrawText(e.Graphics, Text, font, bounds, ForeColor, flags);
     }
 }
 
@@ -311,6 +325,10 @@ internal sealed class DashboardPlaqueButton : Button
     /// <summary>Optional symbol from the Segoe MDL2 Assets font, shown above the text.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public string? Glyph { get; init; }
+
+    /// <summary>A quieter single-line version: thin frame, muted colors, and the symbol beside the text.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public bool Subtle { get; init; }
 
     public DashboardPlaqueButton()
     {
@@ -329,6 +347,8 @@ internal sealed class DashboardPlaqueButton : Button
     {
         if (Width < 8 || Height < 8) return;
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        PaintParentBackground(e.Graphics);
+        if (Subtle) { PaintSubtle(e.Graphics); return; }
         var shift = _pressed ? 1 : 0;
         var outer = Rectangle.FromLTRB(1, 1 + shift, Width - 2, Height - 2 + shift);
         var inner = Rectangle.Inflate(outer, -4, -4);
@@ -368,6 +388,39 @@ internal sealed class DashboardPlaqueButton : Button
         TextRenderer.DrawText(e.Graphics, Text, Font, textBounds, Enabled ? ForeColor : MedievalTheme.TextSecondary,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
         if (Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(ClientRectangle, -4, -4));
+    }
+
+    // Buttons do not paint a background of their own; without this, old pixels show through.
+    private void PaintParentBackground(Graphics graphics)
+    {
+        if (Parent is null) return;
+        var state = graphics.Save();
+        graphics.TranslateTransform(-Left, -Top);
+        using (var args = new PaintEventArgs(graphics, Bounds)) InvokePaintBackground(Parent, args);
+        graphics.Restore(state);
+    }
+
+    private void PaintSubtle(Graphics graphics)
+    {
+        var bounds = new Rectangle(1, 1, Width - 3, Height - 3);
+        using (var path = CreatePlaquePath(bounds, 5))
+        using (var fill = new SolidBrush(Color.FromArgb(_pressed ? 235 : _hovered ? 215 : 170, 16, 13, 11)))
+        using (var border = new Pen(_hovered ? MedievalTheme.Gold : MedievalTheme.Border, 1f))
+        {
+            graphics.FillPath(fill, path);
+            graphics.DrawPath(border, path);
+        }
+        var color = _hovered ? MedievalTheme.Text : MedievalTheme.TextMuted;
+        const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+        using var glyphFont = new Font("Segoe MDL2 Assets", Font.SizeInPoints);
+        var textWidth = TextRenderer.MeasureText(graphics, Text, Font, Size, flags).Width;
+        var glyphWidth = Glyph is null ? 0 : TextRenderer.MeasureText(graphics, Glyph, glyphFont, Size, flags).Width;
+        var gap = Glyph is null ? 0 : glyphWidth / 2;
+        var left = (Width - glyphWidth - gap - textWidth) / 2;
+        if (Glyph is not null)
+            TextRenderer.DrawText(graphics, Glyph, glyphFont, new Rectangle(left, 0, glyphWidth, Height), color, flags);
+        TextRenderer.DrawText(graphics, Text, Font, new Rectangle(left + glyphWidth + gap, 0, textWidth, Height), color, flags);
+        if (Focused) ControlPaint.DrawFocusRectangle(graphics, Rectangle.Inflate(ClientRectangle, -4, -4));
     }
 
     protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }

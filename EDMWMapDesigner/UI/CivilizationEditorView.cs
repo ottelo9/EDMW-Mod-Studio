@@ -1697,7 +1697,9 @@ public sealed class CivilizationEditorView : UserControl
         if (_arrangingModelPreview || _body.ColumnStyles.Count < 3 || _body.RowStyles.Count < 2) return;
         var dpiScale = MedievalTheme.ScaleOf(_body);
         var stacked = _modelPreviewVisible && _body.ClientSize.Width < 1060 * dpiScale;
-        var target = (_modelPreviewVisible, stacked, dpiScale);
+        // In a low window the fields keep nearly half of the height.
+        var stackedHeight = Math.Clamp(_body.ClientSize.Height * 0.55f, 220 * dpiScale, 365 * dpiScale);
+        var target = (_modelPreviewVisible, stacked, stacked ? stackedHeight : dpiScale);
         if (_modelLayout == target) return;
         _arrangingModelPreview = true;
         _body.SuspendLayout();
@@ -1707,7 +1709,7 @@ public sealed class CivilizationEditorView : UserControl
             _body.SetColumnSpan(_modelHost, stacked ? 2 : 1);
             _body.SetCellPosition(_modelHost, stacked ? new TableLayoutPanelCellPosition(1, 1) : new TableLayoutPanelCellPosition(2, 0));
             _body.ColumnStyles[2].Width = _modelPreviewVisible && !stacked ? 330 * dpiScale : 0;
-            _body.RowStyles[1].Height = stacked ? 365 * dpiScale : 0;
+            _body.RowStyles[1].Height = stacked ? stackedHeight : 0;
             _modelLayout = target;
         }
         finally

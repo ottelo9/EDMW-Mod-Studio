@@ -1187,10 +1187,32 @@ bool TestForcedCliffsProtectCoastsAndPadding() {
         "invalid cliff mask fails without mutating the height grid");
 }
 
+bool TestResourceAmounts() {
+    edmw::ResourceAmounts amounts;
+    amounts.gold = 200;
+    amounts.stone = 50;
+    amounts.wood = 400;
+    amounts.food = 25;
+    auto invalid = amounts;
+    invalid.wood = 110;
+    return Expect(edmw::IsValidResourceAmounts(amounts) && !edmw::IsValidResourceAmounts(invalid) &&
+               edmw::ResourcePercent(amounts, 5) == 200 && edmw::ResourcePercent(amounts, 4) == 50 &&
+               edmw::ResourcePercent(amounts, 3) == 400 && edmw::ResourcePercent(amounts, 2) == 25 &&
+               edmw::ResourcePercent(amounts, 1) == 100 && edmw::ResourcePercent(amounts, 6) == 100,
+               "resource types select their own percentage") &&
+        Expect(edmw::ScaledResourceAmount(28131, 100) == 28131 &&
+               edmw::ScaledResourceAmount(28131, 200) == 56262 &&
+               edmw::ScaledResourceAmount(275, 25) == 69 && edmw::ScaledResourceAmount(1, 25) == 1 &&
+               edmw::ScaledResourceAmount(0, 400) == 0 && edmw::ScaledResourceAmount(-5, 400) == -5 &&
+               edmw::ScaledResourceAmount(INT32_MAX, 400) == INT32_MAX,
+               "resource amounts scale with rounding and stay in range");
+}
+
 }  // namespace
 
 int main() {
-    if (!TestAsymmetricProjection() ||
+    if (!TestResourceAmounts() ||
+        !TestAsymmetricProjection() ||
         !TestHeightGridBoundaryEncodingIsExactlyOneTranspose() ||
         !TestAsymmetricSurfaceProjectionMirrorsEditorY() ||
         !TestRowMajorWorldSourceIndexLayout() ||

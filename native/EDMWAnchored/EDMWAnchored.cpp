@@ -175,6 +175,7 @@ struct AnchorData {
         int32_t y;
     };
     std::vector<ManualPlayerStart> playerStarts;
+    edmw::ResourceAmounts amounts;
 };
 
 bool IsAccessibleRange(const void* address, size_t size, bool writable);
@@ -1122,7 +1123,7 @@ uint32_t Fnv1a(const std::vector<uint8_t>& terrain, const std::vector<uint8_t>& 
                const std::vector<AnchorData::ManualResource>& resources,
                const std::vector<AnchorData::ManualPlayerStart>& playerStarts,
                bool includeElevation, bool includeRamps, bool includeCliffs, bool includeResources,
-               bool includePlayerStarts) {
+               bool includePlayerStarts, const edmw::ResourceAmounts* amounts) {
     uint32_t hash = 2166136261u;
     for (const uint8_t value : terrain) hash = (hash ^ value) * 16777619u;
     for (const uint8_t value : roles) hash = (hash ^ value) * 16777619u;
@@ -1150,6 +1151,10 @@ uint32_t Fnv1a(const std::vector<uint8_t>& terrain, const std::vector<uint8_t>& 
             for (size_t index = 0; index < sizeof(start.x); ++index) hash = (hash ^ x[index]) * 16777619u;
             for (size_t index = 0; index < sizeof(start.y); ++index) hash = (hash ^ y[index]) * 16777619u;
         }
+    if (amounts) {
+        const auto* bytes = reinterpret_cast<const uint8_t*>(amounts);
+        for (size_t index = 0; index < sizeof(*amounts); ++index) hash = (hash ^ bytes[index]) * 16777619u;
+    }
     return hash;
 }
 
@@ -1177,7 +1182,7 @@ bool LoadAnchorData(uint32_t id, AnchorData& data) {
 
     const uint64_t count = static_cast<uint64_t>(data.header.width) * data.header.height;
     valid = valid && (version7 || version6 || version5 || version4 || version3 || version2 || legacy) && data.header.mapId == id &&
-            ((data.flags & edmw::kForcedElevationCliffMaskFlag) == 0 || version7) &&
+            ((data.flags & (edmw::kForcedElevationCliffMaskFlag | edmw::kResourceAmountsFlag)) == 0 || version7) &&
             data.header.width >= 8 && data.header.width <= 512 &&
             data.header.height >= 8 && data.header.height <= 512 && count <= 512ull * 512ull;
     if (valid) {
@@ -1215,6 +1220,9 @@ bool LoadAnchorData(uint32_t id, AnchorData& data) {
                         fread(&start.x, sizeof(start.x), 1, file) == 1 &&
                         fread(&start.y, sizeof(start.y), 1, file) == 1;
             }
+            if (valid && (data.flags & edmw::kResourceAmountsFlag) != 0)
+                valid = fread(&data.amounts, sizeof(data.amounts), 1, file) == 1 &&
+                        edmw::IsValidResourceAmounts(data.amounts);
             valid = valid && fgetc(file) == EOF;
         } catch (...) {
             valid = false;
@@ -1228,11 +1236,13 @@ bool LoadAnchorData(uint32_t id, AnchorData& data) {
               version7 || version6 || version5 || version4 || version3,
               version7 || version6 || version5 || version4,
               (data.flags & edmw::kForcedElevationCliffMaskFlag) != 0, version7 || version6,
-              version7) != expectedChecksum)) return false;
+              version7, (data.flags & edmw::kResourceAmountsFlag) != 0 ? &data.amounts : nullptr) !=
+            expectedChecksum)) return false;
     if ((data.flags & ~(kPaintedTreeMaskFlag | kManualResourcePlacementFlag |
                         kManualPlayerStartPlacementFlag |
                         kManualFaunaPlacementFlag | edmw::kPreserveCoastlineFlag |
-                        edmw::kForcedElevationCliffMaskFlag)) != 0) return false;
+                        edmw::kForcedElevationCliffMaskFlag |
+                        edmw::kResourceAmountsFlag)) != 0) return false;
     for (const uint8_t value : data.terrain) if (value > 7) return false;
     for (const uint8_t value : data.roles) if (value > 4) return false;
     for (size_t index = 0; index < data.elevation.size(); ++index)
@@ -1814,6 +1824,99 @@ bool KnownExecutableBuild(HMODULE& executable) {
     executable = GetModuleHandleA(nullptr);
     return KnownPeBuild(
         executable, kExpectedExeTimestamp, kExpectedExeImageSize);
+}
+
+// When a match starts, the game calls this function once after the map has been generated. It
+// gives the neutral mines their amount: object data x game variant, plus a random part.
+constexpr uintptr_t kAmountCallRva = 0x193600;
+constexpr uintptr_t kAmountFunctionRva = 0x1909F8;
+constexpr size_t kNeutralPlayerOffset = 0x80;
+constexpr size_t kPlayerFirstUnitOffset = 0x464;
+constexpr size_t kUnitNextOffset = 0x0C;
+constexpr size_t kUnitTypeOffset = 0x64;
+constexpr size_t kUnitAmountOffset = 0x94;
+constexpr size_t kTypeResourceOffset = 0x260;
+using AmountFunction = void (__fastcall*)(void*, void*, uint32_t);
+edmw::ResourceAmounts g_amounts;
+
+template <typename T>
+T ReadGame(const void* object, size_t offset) {
+    T value;
+    memcpy(&value, static_cast<const uint8_t*>(object) + offset, sizeof(value));
+    return value;
+}
+
+int32_t CallDistance(uintptr_t call, uintptr_t target) {
+    return static_cast<int32_t>(target - (call + 5));
+}
+
+bool WriteAmountCall(uintptr_t call, uintptr_t target) {
+    auto* place = reinterpret_cast<void*>(call + 1);
+    const int32_t distance = CallDistance(call, target);
+    DWORD protection = 0;
+    if (!VirtualProtect(place, sizeof(distance), PAGE_EXECUTE_READWRITE, &protection)) return false;
+    memcpy(place, &distance, sizeof(distance));
+    DWORD ignored = 0;
+    VirtualProtect(place, sizeof(distance), protection, &ignored);
+    FlushInstructionCache(GetCurrentProcess(), place, sizeof(distance));
+    return true;
+}
+
+// Runs in place of the game's call, for one match only: the call is restored first, so that
+// the next map gets the original amounts again.
+void __fastcall ScaleResourceAmounts(void* world, void* unused, uint32_t allUnits) {
+    const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
+    WriteAmountCall(base + kAmountCallRva, base + kAmountFunctionRva);
+    reinterpret_cast<AmountFunction>(base + kAmountFunctionRva)(world, unused, allUnits);
+    if ((allUnits & 0xFFu) != 0) return;
+    const auto* neutral = ReadGame<const uint8_t*>(world, kNeutralPlayerOffset);
+    auto* unit = neutral ? ReadGame<uint8_t*>(neutral, kPlayerFirstUnitOffset) : nullptr;
+    for (; unit; unit = ReadGame<uint8_t*>(unit, kUnitNextOffset)) {
+        const auto* type = ReadGame<const uint8_t*>(unit, kUnitTypeOffset);
+        if (!type) continue;
+        const uint32_t percent = edmw::ResourcePercent(
+            g_amounts, ReadGame<uint32_t>(type, kTypeResourceOffset));
+        const int32_t amount = edmw::ScaledResourceAmount(
+            ReadGame<int32_t>(unit, kUnitAmountOffset), percent);
+        memcpy(unit + kUnitAmountOffset, &amount, sizeof(amount));
+    }
+}
+
+// The replaced call belongs to a map of this program whose match was never started.
+bool IsMapGeneratorCode(uintptr_t address) {
+    HMODULE owner = nullptr;
+    char path[MAX_PATH] = {};
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<const char*>(address), &owner)) return false;
+    const DWORD length = GetModuleFileNameA(owner, path, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) return false;
+    const char* name = strrchr(path, '\\');
+    return _strnicmp(name ? name + 1 : path, "EDMW_", 5) == 0;
+}
+
+// Called for every map of this program, so a leftover of an earlier map is always replaced.
+bool PrepareResourceAmounts(const AnchorData& data) {
+    const bool wanted = (data.flags & edmw::kResourceAmountsFlag) != 0;
+    HMODULE executable = nullptr;
+    if (!KnownExecutableBuild(executable)) return !wanted;
+    const auto base = reinterpret_cast<uintptr_t>(executable);
+    const auto call = base + kAmountCallRva;
+    if (!IsAccessibleRange(reinterpret_cast<const void*>(call), 5, false) ||
+        *reinterpret_cast<const uint8_t*>(call) != 0xE8) return !wanted;
+    const auto original = base + kAmountFunctionRva;
+    const auto target = call + 5 + static_cast<intptr_t>(
+        ReadGame<int32_t>(reinterpret_cast<const void*>(call), 1));
+    if (target != original && !IsMapGeneratorCode(target)) return !wanted;
+    if (!wanted) return target == original || WriteAmountCall(call, original);
+
+    // The game must not unload this code while its call points here.
+    HMODULE pinned = nullptr;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+                            reinterpret_cast<const char*>(
+                                reinterpret_cast<uintptr_t>(&ScaleResourceAmounts)), &pinned)) return false;
+    g_amounts = data.amounts;
+    return WriteAmountCall(call, reinterpret_cast<uintptr_t>(&ScaleResourceAmounts));
 }
 
 bool KnownDefaultBuild() {
@@ -4541,9 +4644,11 @@ extern "C" __declspec(dllexport) int __cdecl EERMPIMGenerateResources(void* cont
         context, id, edmw::AlignmentTarget::Neutral, true);
     TraceResourceConfiguration(context, "before");
     AnchorData resourceData;
+    const bool hasPayload = id != 0 && LoadAnchorData(id, resourceData);
     const bool hasManualResources =
-        id != 0 && LoadAnchorData(id, resourceData) &&
-        (resourceData.flags & kManualResourcePlacementFlag) != 0;
+        hasPayload && (resourceData.flags & kManualResourcePlacementFlag) != 0;
+    if (hasPayload && !PrepareResourceAmounts(resourceData))
+        Trace("Resource amounts could not be prepared", id);
     TraceCandidateUnitVectors(context, "before generate resources");
     if (id != 0 && !resourceData.terrain.empty())
         TraceFaunaPayloadAndCells(context, resourceData, "before generate resources");

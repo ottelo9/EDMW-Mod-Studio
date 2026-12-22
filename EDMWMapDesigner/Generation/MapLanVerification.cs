@@ -22,6 +22,7 @@ public static class MapLanVerification
         for (var y = 8; y < 56; y++)
             for (var x = 8; x < 56; x++) map.SetCell(x, y, TerrainKind.Grassland);
         map.PreserveCoastline = true;
+        map.ResourceAmounts = new ResourceAmounts(Gold: 200, Food: 50);
         map.SetCell(20, 20, TerrainKind.Forest);
         map.SetCell(21, 20, TerrainKind.Hills);
         map.SetCell(22, 20, TerrainKind.Mountain);

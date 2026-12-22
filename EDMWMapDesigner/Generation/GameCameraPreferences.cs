@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace EDMWMapDesigner.Generation;
 
-/// <summary>The optional camera and resolution changes applied to games started from Mod Studio.</summary>
+/// <summary>The optional camera, resolution and intro changes applied to games started from Mod Studio.</summary>
 internal sealed class GameCameraPreferences
 {
     public const int MinimumZoom = 11;
@@ -26,6 +26,8 @@ internal sealed class GameCameraPreferences
         Zoom * DefaultView / DefaultZoom), 1);
     /// <summary>Lists resolutions other than 4:3 in the game's video options.</summary>
     public bool Widescreen { get; set; }
+    /// <summary>Starts the game without the company videos.</summary>
+    public bool SkipIntros { get; set; }
     /// <summary>Runs the game through the bundled DXVK, see <see cref="DxvkFiles"/>.</summary>
     public bool Dxvk { get; set; }
     /// <summary>Full path and SHA-256 of the DXVK files that Mod Studio placed.</summary>

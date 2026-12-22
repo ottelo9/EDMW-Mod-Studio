@@ -31,7 +31,8 @@ Fork of [jfh24/EDMW-Mod-Studio](https://github.com/jfh24/EDMW-Mod-Studio) by Jos
 ## WinForms pitfalls
 
 - Layout events can fire in the `MainForm` constructor before the form handle exists. Call `BeginInvoke` on the control whose handle was checked, not on the form.
-- The map toolbar switches to compact mode below 1760 px; check it when changing the default window size (1500x900) or adding buttons.
+- The window starts at 1024x614 (minimum 1000x600). The map toolbar switches to compact mode below 1760 px and shortens further items when they do not fit; check it when changing the window size or adding buttons.
+- The toolbar is added last and must stay in front (`BringToFront`), or the workspace covers it. `DrawToBitmap` paints a form in another order than the screen; check visible changes with `PrintWindow` on the real window.
 
 ## Display scaling
 
@@ -83,6 +84,23 @@ The native launchers accept only the executable with SHA-256 `9A713D50...AF4AE3`
 - `0x74A8E4`: bug in the original game. The bottom edge of button and panel frames uses the thickness scaled by width (`+0xE4`) instead of height (`+0xE8`), which only shows outside 4:3.
 - Do not raise the limit without DXVK: at 2560x1440 the game then crashes while loading a match. The NVIDIA Direct3D 8 driver fails to compile a shader for the terrain and then reads a null pointer (`nvd3dum.dll+172971`, driver 621.47). A run with heap checking showed no buffer overrun and 1.3 GB of free address space. 1920x1080 works. With DXVK 3.2.1, hosting a match at 2560x1440 worked.
 - The selected mode is stored in `HKCU\Software\SSSI\Empires` (`Game Window Width`, `Game Window Height`, `Game Bit Depth`). Menu fonts scale with width / 1024 and height / 768.
+
+## Intro videos
+
+- `GameCameraPatch.CreateSkipIntros` changes the jump at `0x59F20D`, which the game takes when there is no video to play, so that it is always taken. This skips `Data\Movies\Activision.avi` and `SSSI.avi` through the same launch mechanism.
+
+## Resource amounts
+
+- The start content of a mine is `resourceAmount` in `Data\db\dbobjects.dat` (gold 3600, stone 2800), multiplied and then changed by a random amount up to a limit (`0x5909F8`). Both come from the game variant in `db\dbgamevariant.dat` inside `data.ssa`, at record offsets 256 (float) and 292 (integer), record size 332: Standard 7 and 5000, Tournament 1.3 and 500, Scenarios 1 and 0. Trees keep their fixed amount.
+- This matches eight mines measured by the user (gold 22274 to 28576, stone 14621 and 20679).
+- The amounts of a map (`MapProject.ResourceAmounts`, 25 to 400 %) are stored at the end of its `.edmwa` payload, with flag `0x40`. Standard amounts store nothing, so existing map IDs do not change.
+- The map's own generator DLL applies them (`PrepareResourceAmounts` in `EDMWAnchored.cpp`). It redirects the call at `0x593600` for one match, restores it, runs the original function, and then scales the units of the neutral player: resource type 2 food, 3 wood, 4 stone, 5 gold. The game calls this after generating the map and not for saved games.
+- All players have the same map files and the scaling uses integers, so their amounts are equal. Mod Studio versions without this setting reject such a map over LAN.
+
+## Input focus at game start
+
+- The game acquires mouse and keyboard only once when its menu starts (`0x7864C1`). If its window is not in the foreground at that moment, the menu ignores input until the next window activation, for example Alt+Tab.
+- `Generation/GameFocus.cs` therefore brings the game window forward after a start, but only while Mod Studio itself or no window is in the foreground.
 
 ## DXVK
 

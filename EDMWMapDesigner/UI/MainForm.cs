@@ -16,6 +16,8 @@ namespace EDMWMapDesigner.UI;
 public sealed partial class MainForm : Form
 {
     private const int SceneRailWidth = 264;
+    private const int SettingsWidth = 520;
+    private bool _collaborationPanelPlaced;
     private readonly bool _verificationMode;
     private enum AppView { Home, MapGenerator, Civilizations }
     private enum BrushAugment { Length, Width, Scale, Rotation }
@@ -70,7 +72,7 @@ public sealed partial class MainForm : Form
         Size = new Size(1200, 700),
         FixedPanel = FixedPanel.Panel2,
         IsSplitterFixed = true,
-        Panel2MinSize = 520,
+        Panel2MinSize = 360,
         SplitterWidth = 4,
         BackColor = MedievalTheme.Border
     };
@@ -112,6 +114,13 @@ public sealed partial class MainForm : Form
     private bool _updatingBrushAugment;
     private readonly MedievalSlider _variance = new() { Minimum = 0, Maximum = 50, TickFrequency = 10, Value = 20, Dock = DockStyle.Fill };
     private readonly Label _varianceValue = new() { AutoSize = true, Text = "20%" };
+    // One step of these sliders is ResourceAmounts.Step percent.
+    private readonly MedievalSlider _goldAmount = AmountSlider("Gold amount");
+    private readonly MedievalSlider _stoneAmount = AmountSlider("Stone amount");
+    private readonly MedievalSlider _woodAmount = AmountSlider("Wood amount");
+    private readonly MedievalSlider _foodAmount = AmountSlider("Food amount");
+    private readonly Dictionary<MedievalSlider, Label> _amountValues = [];
+    private bool _showingResourceAmounts;
     private readonly MedievalSlider _randomLandOverwrite = new() { Minimum = 0, Maximum = 100, TickFrequency = 10, Value = 0, Dock = DockStyle.Fill };
     private readonly Label _randomLandOverwriteValue = new() { AutoSize = true, Text = "0%" };
     private readonly TextBox _generationSeed = new()
@@ -177,9 +186,6 @@ public sealed partial class MainForm : Form
     private ToolStripButton? _viewSwitchButton;
     private ToolStrip? _toolbar;
     private MedievalToolStripRenderer? _toolbarRenderer;
-    private readonly System.Windows.Forms.Timer _toolbarAutoHideTimer = new() { Interval = 100 };
-    private DateTime _toolbarHideAfterUtc;
-    private bool _toolbarHidden;
     private readonly Panel _workspaceHost = new() { Dock = DockStyle.Fill };
     private Control? _homeView;
     private Control? _mapDesignerView;
@@ -249,7 +255,7 @@ public sealed partial class MainForm : Form
         Text = "EDMW Mod Studio";
         using (var icon = Assembly.GetExecutingAssembly().GetManifestResourceStream("EDMWMapDesigner.Assets.app.ico")!)
             Icon = new Icon(icon);
-        MinimumSize = new Size(1200, 760);
+        MinimumSize = new Size(MedievalTheme.Scaled(1000), MedievalTheme.Scaled(600));
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.None;
         Padding = new Padding(1);
@@ -257,8 +263,8 @@ public sealed partial class MainForm : Form
         ForeColor = MedievalTheme.Text;
         Font = MedievalTheme.UiFont();
         DoubleBuffered = true;
-        Width = MedievalTheme.Scaled(1500);
-        Height = MedievalTheme.Scaled(900);
+        Width = MedievalTheme.Scaled(1024);
+        Height = MedievalTheme.Scaled(614);
         Opacity = 0;
         AutoScaleMode = AutoScaleMode.Dpi;
         HandleCreated += (_, _) =>
@@ -303,6 +309,8 @@ public sealed partial class MainForm : Form
 
         Controls.Add(BuildWorkspaceLayout());
         Controls.Add(BuildToolStrip());
+        // The start page fills the whole window, so the toolbar has to lie above it.
+        _toolbar!.BringToFront();
         InitializeOnlineSharing();
         _canvas.Project = _project;
         _canvas.StrokeStarted += (_, _) => _strokeSnapshot = _project.Clone();
@@ -344,7 +352,6 @@ public sealed partial class MainForm : Form
         });
         _collaboration.StatusChanged += (_, message) => BeginInvoke(() => { _status.Text = message; UpdateCollaborationPanel(); });
         _collaborationSyncTimer.Tick += async (_, _) => await FlushCollaborationUpdateAsync();
-        _toolbarAutoHideTimer.Tick += (_, _) => UpdateToolbarAutoHide();
 
         _nameBox.TextChanged += (_, _) =>
         {
@@ -371,6 +378,8 @@ public sealed partial class MainForm : Form
             UpdateAnalysis();
             if (MapSessionConnected) QueueCollaborationUpdate();
         };
+        foreach (var slider in new[] { _goldAmount, _stoneAmount, _woodAmount, _foodAmount })
+            slider.ValueChanged += (_, _) => ApplyResourceAmounts();
         _randomLandOverwrite.ValueChanged += (_, _) =>
             _randomLandOverwriteValue.Text = $"{_randomLandOverwrite.Value}%";
         _manualResourceToggle.CheckedChanged += (_, _) =>
@@ -457,8 +466,6 @@ public sealed partial class MainForm : Form
                 FitWindowToWorkingArea();
                 UpdateMaximizeWindowButton();
                 if (_activeView == AppView.MapGenerator) MatchMapRegionToDrawableSquare();
-                _toolbarHideAfterUtc = DateTime.UtcNow.AddMilliseconds(700);
-                _toolbarAutoHideTimer.Start();
                 BeginInvoke(new Action(() =>
                 {
                     Opacity = 1;
@@ -565,10 +572,6 @@ public sealed partial class MainForm : Form
         }
         foreach (var item in _mapToolbarItems) item.Visible = view == AppView.MapGenerator;
         if (_launchButton is not null) _launchButton.Visible = view != AppView.Home;
-        if (view != AppView.Home)
-            SetToolbarHidden(false);
-        else
-            _toolbarHideAfterUtc = DateTime.UtcNow.AddMilliseconds(850);
         if (_toolbarRenderer is not null)
         {
             _toolbarRenderer.IsHomeScreen = view == AppView.Home;
@@ -631,6 +634,9 @@ public sealed partial class MainForm : Form
         var settings = new DashboardPlaqueButton { Glyph = "\uE713", Text = "Settings", AccessibleName = "Open Settings" };
         settings.Click += (_, _) => ShowGameSettings();
         dashboard.Controls.Add(settings);
+        var exit = new DashboardPlaqueButton { Glyph = "\uF3B1", Text = "Exit", Subtle = true, AccessibleName = "Exit EDMW Mod Studio" };
+        exit.Click += (_, _) => Close();
+        dashboard.Controls.Add(exit);
         InitializeVersionLabel(dashboard);
 
         void ArrangeCards()
@@ -650,6 +656,7 @@ public sealed partial class MainForm : Form
             maps.Bounds = Frame(0.188f, 0.535f, 0.298f, 0.319f);
             civilizationEdits.Bounds = Frame(0.514f, 0.535f, 0.298f, 0.319f);
             settings.Bounds = Frame(0.838f, 0.545f, 0.082f, 0.135f);
+            exit.Bounds = Frame(0.838f, 0.692f, 0.082f, 0.052f);
             _versionLabel.SetBounds(14, height - MedievalTheme.Scaled(26) - 10, width / 3, MedievalTheme.Scaled(26));
         }
 
@@ -659,6 +666,7 @@ public sealed partial class MainForm : Form
         maps.TabIndex = 3;
         civilizationEdits.TabIndex = 4;
         settings.TabIndex = 5;
+        exit.TabIndex = 6;
         dashboard.Resize += (_, _) => ArrangeCards();
         dashboard.HandleCreated += (_, _) =>
         {
@@ -708,7 +716,7 @@ public sealed partial class MainForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var header = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
-        header.Controls.Add(new DashboardDisplayLabel { Text = "CUSTOM MAPS", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = MedievalTheme.DisplayFont(14), ForeColor = MedievalTheme.Text });
+        header.Controls.Add(new DashboardDisplayLabel { Text = "CUSTOM MAPS", FitText = "CIVILIZATION EDITS", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Font = MedievalTheme.DisplayFont(14), ForeColor = MedievalTheme.Text });
         var refresh = new DashboardPlaqueButton { Text = "Refresh", Dock = DockStyle.Right, Width = 88, TabStop = false, Margin = new Padding(0, 3, 0, 7) };
         header.Controls.Add(refresh);
         var listWell = new DashboardRecessedWell { Dock = DockStyle.Fill, Padding = new Padding(4) };
@@ -1605,7 +1613,7 @@ public sealed partial class MainForm : Form
         var scale = MedievalTheme.ScaleOf(_mainSplit);
         // The settings column grows with the display scaling, but leaves most of a small window to the map.
         var settingsWidth = Math.Max(_mainSplit.Panel2MinSize,
-            (int)Math.Min(_mainSplit.Panel2MinSize * scale, _mainSplit.ClientSize.Width * 0.37f));
+            (int)Math.Min(SettingsWidth * scale, _mainSplit.ClientSize.Width * 0.39f));
         var maximumDistance = _mainSplit.ClientSize.Width
             - settingsWidth
             - _mainSplit.SplitterWidth;
@@ -1630,6 +1638,12 @@ public sealed partial class MainForm : Form
         _mapDesignerView.PerformLayout();
         _mainSplit.PerformLayout();
         MatchMapRegionToDrawableSquare();
+        if (!_collaborationPanelPlaced)
+        {
+            // The open panel would cover most of a small map; its tab stays reachable.
+            _collaborationPanelPlaced = true;
+            if (_canvas.Width < 480 * MedievalTheme.ScaleOf(_mainSplit)) SetCollaborationPanelCollapsed(true);
+        }
         _canvas.Invalidate();
     }
 
@@ -1773,7 +1787,29 @@ public sealed partial class MainForm : Form
             _paletteButtons[terrain] = button;
             palette.Controls.Add(button);
         }
+        FitPaletteColumns(palette, columns);
         return palette;
+    }
+
+    // In a small window the tiles get one column less, so that their names are not broken up.
+    private static void FitPaletteColumns(TableLayoutPanel palette, int columns)
+    {
+        palette.SizeChanged += (_, _) =>
+        {
+            var count = palette.Width < 100 * columns * MedievalTheme.ScaleOf(palette) ? columns - 1 : columns;
+            if (palette.Width == 0 || count < 1 || palette.ColumnCount == count) return;
+            palette.SuspendLayout();
+            palette.ColumnStyles.Clear();
+            for (var column = 0; column < count; column++)
+                palette.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / count));
+            palette.ColumnCount = count;
+            foreach (var tile in palette.Controls.OfType<Button>())
+            {
+                tile.Font = MedievalTheme.UiFont(count < columns ? 8.25f : 9f, FontStyle.Bold);
+                tile.Padding = new Padding(count < columns ? 0 : (int)(3 * MedievalTheme.ScaleOf(palette)), 0, 0, 0);
+            }
+            palette.ResumeLayout();
+        };
     }
 
     private static Bitmap TerrainSwatch(Color color)
@@ -1833,9 +1869,93 @@ public sealed partial class MainForm : Form
             _resourcePaletteButtons[kind] = button;
             palette.Controls.Add(button);
         }
+        FitPaletteColumns(palette, columns);
         container.Controls.Add(palette);
+        container.Controls.Add(BuildResourceAmounts());
         SelectManualResource(ManualResourceKind.Gold);
         return container;
+    }
+
+    private static MedievalSlider AmountSlider(string name) => new()
+    {
+        Minimum = ResourceAmounts.Minimum / ResourceAmounts.Step,
+        Maximum = ResourceAmounts.Maximum / ResourceAmounts.Step,
+        Value = 100 / ResourceAmounts.Step,
+        TickFrequency = 3,
+        Dock = DockStyle.Fill,
+        AccessibleName = name
+    };
+
+    private Control BuildResourceAmounts()
+    {
+        var grid = new TableLayoutPanel
+        {
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            Margin = new Padding(0, 6, 0, 0)
+        };
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        var tip = new ToolTip();
+        Disposed += (_, _) => tip.Dispose();
+        foreach (var (text, slider, detail) in new[]
+                 {
+                     ("Gold per mine", _goldAmount, "100% is what the game gives, about 25,000 per mine in a standard match."),
+                     ("Stone per mine", _stoneAmount, "100% is what the game gives, about 20,000 per mine in a standard match."),
+                     ("Wood per tree", _woodAmount, "100% is what the game gives, 500 per tree."),
+                     ("Food per source", _foodAmount, "Berry bushes, animals and fish. 100% is what the game gives.")
+                 })
+        {
+            var cell = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(3, 0, 3, 4) };
+            cell.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            cell.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            cell.Controls.Add(ThemedFieldLabel(text), 0, 0);
+            var value = new Label
+            {
+                AutoSize = true, Text = "100%", ForeColor = MedievalTheme.GoldBright,
+                Font = MedievalTheme.UiFont(9f, FontStyle.Bold), Margin = Padding.Empty
+            };
+            _amountValues[slider] = value;
+            cell.Controls.Add(value, 1, 0);
+            slider.BackColor = MedievalTheme.Surface;
+            slider.Margin = Padding.Empty;
+            cell.Controls.Add(slider, 0, 1);
+            cell.SetColumnSpan(slider, 2);
+            tip.SetToolTip(slider, detail + " Applies to this map only.");
+            grid.Controls.Add(cell);
+        }
+        return grid;
+    }
+
+    private void ApplyResourceAmounts()
+    {
+        if (_showingResourceAmounts || _applyingRemoteProject) return;
+        _project.ResourceAmounts = new ResourceAmounts(
+            _goldAmount.Value * ResourceAmounts.Step, _stoneAmount.Value * ResourceAmounts.Step,
+            _woodAmount.Value * ResourceAmounts.Step, _foodAmount.Value * ResourceAmounts.Step).OrNullWhenStandard();
+        ShowResourceAmounts();
+        MarkDirty();
+        if (MapSessionConnected) QueueCollaborationUpdate();
+    }
+
+    private void ShowResourceAmounts()
+    {
+        var amounts = _project.ResourceAmounts ?? ResourceAmounts.Standard;
+        _showingResourceAmounts = true;
+        try
+        {
+            foreach (var (slider, percent) in new[]
+                     {
+                         (_goldAmount, amounts.Gold), (_stoneAmount, amounts.Stone),
+                         (_woodAmount, amounts.Wood), (_foodAmount, amounts.Food)
+                     })
+            {
+                slider.Value = percent / ResourceAmounts.Step;
+                if (_amountValues.TryGetValue(slider, out var label)) label.Text = $"{percent}%";
+            }
+        }
+        finally { _showingResourceAmounts = false; }
     }
 
     private Control BuildPlayerStartPanel()
@@ -2101,7 +2221,7 @@ public sealed partial class MainForm : Form
             Width = ClientSize.Width,
             GripStyle = ToolStripGripStyle.Hidden,
             AutoSize = false,
-            Height = 76,
+            Height = 52,
             ImageScalingSize = new Size(18, 18),
             BackColor = MedievalTheme.Shell,
             ForeColor = MedievalTheme.Text,
@@ -2178,10 +2298,13 @@ public sealed partial class MainForm : Form
             strip.Items.Add(item);
         }
         strip.Items.Add(_launchButton);
+        int NeededWidth() => strip.Padding.Horizontal + strip.Items.Cast<ToolStripItem>()
+            .Where(item => item.Available && item != centerSpacer)
+            .Sum(item => (item.AutoSize ? item.GetPreferredSize(Size.Empty).Width : item.Width) + item.Margin.Horizontal);
         void CenterPrimaryActions()
         {
             // Keep both export choices and Friends directly accessible on the
-            // supported 1200-pixel workspace; icon actions retain their labels
+            // supported 1000-pixel workspace; icon actions retain their labels
             // for tooltips and accessibility.
             // The full labels need about 1750 pixels before items start to overflow.
             var compact = strip.ClientSize.Width < MedievalTheme.Scaled(1760) && _activeView == AppView.MapGenerator;
@@ -2189,6 +2312,21 @@ public sealed partial class MainForm : Form
             foreach (var action in new[] { newButton, openButton, saveButton })
                 action.DisplayStyle = compact ? ToolStripItemDisplayStyle.Image : ToolStripItemDisplayStyle.ImageAndText;
             _viewSwitchButton.DisplayStyle = compact ? ToolStripItemDisplayStyle.Image : ToolStripItemDisplayStyle.ImageAndText;
+            _friendsButton.DisplayStyle = _launchButton.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+            _launchButton.Text = "Launch EDMW";
+            _hideMapPreviewToggle.Text = "Hide map preview";
+            // A small window needs shorter items, or the last ones move into the overflow menu.
+            foreach (var shorten in new Action[]
+                     {
+                         () => _launchButton.Text = "Launch",
+                         () => _hideMapPreviewToggle.Text = "Hide preview",
+                         () => _friendsButton.DisplayStyle = ToolStripItemDisplayStyle.Image,
+                         () => _launchButton.DisplayStyle = ToolStripItemDisplayStyle.Image
+                     })
+            {
+                if (_activeView != AppView.MapGenerator || NeededWidth() <= strip.ClientSize.Width) break;
+                shorten();
+            }
             var groupWidth = _mapToolbarItems
                 .Where(item => item.Visible)
                 .Sum(item => item.Width + item.Margin.Horizontal);
@@ -2291,6 +2429,7 @@ public sealed partial class MainForm : Form
 
         // The default size can exceed small or highly scaled displays.
         var area = Screen.FromHandle(Handle).WorkingArea;
+        MinimumSize = new Size(Math.Min(MinimumSize.Width, area.Width), Math.Min(MinimumSize.Height, area.Height));
         Size = new Size(Math.Min(Width, area.Width), Math.Min(Height, area.Height));
         Location = new Point(
             Math.Max(area.Left, area.Left + (area.Width - Width) / 2),
@@ -2476,6 +2615,7 @@ public sealed partial class MainForm : Form
                 generated.Author = _project.Author;
                 generated.Variance = _project.Variance;
                 generated.GenerationSeed = seed;
+                generated.ResourceAmounts = _project.ResourceAmounts;
                 generated.Validate();
             }
             catch (Exception)
@@ -3172,6 +3312,7 @@ public sealed partial class MainForm : Form
 
     private void UpdateAnalysis()
     {
+        ShowResourceAmounts();
         var analysis = MapAnalyzer.Analyze(_project);
         var anchors = SemanticAnchorAnalyzer.Analyze(_project);
         var anchorText = anchors.HasAny
@@ -3411,6 +3552,7 @@ public sealed partial class MainForm : Form
                 return;
             }
             CivilizationEffectsLauncher.Launch(gamePath);
+            _ = GameFocus.WatchAsync();
             _status.Text = "EDMW launched.";
         }
         catch (Exception exception)
@@ -3449,7 +3591,6 @@ public sealed partial class MainForm : Form
             e.Cancel = true;
             return;
         }
-        _toolbarAutoHideTimer.Stop();
         _closingDesigner = true;
         _civilizationLanTransfer?.Dispose();
         _mapLanTransfer?.Dispose();
@@ -3459,42 +3600,6 @@ public sealed partial class MainForm : Form
         StopOnlineGameTrafficBridge();
         _onlineCollaboration.Dispose();
         _online.Dispose();
-    }
-
-    private void UpdateToolbarAutoHide()
-    {
-        if (_toolbar is null || !Visible || WindowState == FormWindowState.Minimized) return;
-        if (_activeView != AppView.Home)
-        {
-            SetToolbarHidden(false);
-            return;
-        }
-        var pointer = PointToClient(Cursor.Position);
-        if (_toolbarHidden)
-        {
-            if (pointer.Y <= 3) SetToolbarHidden(false);
-            return;
-        }
-
-        if (_toolbar.Bounds.Contains(pointer))
-        {
-            _toolbarHideAfterUtc = DateTime.UtcNow.AddMilliseconds(850);
-            return;
-        }
-        if (pointer.Y > _toolbar.Bottom + 8 && DateTime.UtcNow >= _toolbarHideAfterUtc)
-            SetToolbarHidden(true);
-    }
-
-    private void SetToolbarHidden(bool hidden)
-    {
-        if (_toolbar is null || _toolbarHidden == hidden) return;
-        _toolbarHidden = hidden;
-        _toolbar.Visible = !hidden;
-        if (!hidden)
-        {
-            _toolbar.BringToFront();
-            _toolbarHideAfterUtc = DateTime.UtcNow.AddMilliseconds(850);
-        }
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)
@@ -3735,7 +3840,7 @@ public sealed partial class MainForm : Form
             ShowInTaskbar = false,
             MaximizeBox = false,
             MinimizeBox = false,
-            ClientSize = new Size(600, 522),
+            ClientSize = new Size(600, 552),
             BackColor = MedievalTheme.Sidebar,
             ForeColor = MedievalTheme.Text,
             Font = MedievalTheme.UiFont()
@@ -3938,6 +4043,13 @@ public sealed partial class MainForm : Form
         };
         StyleCheckBox(dxvk);
         displayRow.Controls.Add(widescreen, 0, 0);
+        var skipIntros = new MedievalToggleSwitch
+        {
+            Text = "Skip intros", AutoSize = true, Checked = camera.SkipIntros,
+            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 6, 0, 10)
+        };
+        StyleCheckBox(skipIntros);
+        pathTip.SetToolTip(skipIntros, "Starts the game without the company videos.");
         displayRow.Controls.Add(dxvk, 1, 0);
         layout.Controls.Add(displayRow);
         var displayStatus = new Label
@@ -3956,6 +4068,12 @@ public sealed partial class MainForm : Form
         {
             camera.Widescreen = widescreen.Checked;
             UpdateDisplayStatus();
+            try { camera.Save(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { displayStatus.Text = "The setting could not be saved."; }
+        };
+        skipIntros.CheckedChanged += (_, _) =>
+        {
+            camera.SkipIntros = skipIntros.Checked;
             try { camera.Save(); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { displayStatus.Text = "The setting could not be saved."; }
         };
@@ -3978,6 +4096,7 @@ public sealed partial class MainForm : Form
             UpdateDisplayStatus();
         };
         layout.Controls.Add(displayStatus);
+        layout.Controls.Add(skipIntros);
         var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 4, 0, 0) };
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));

@@ -313,7 +313,7 @@ public sealed partial class MapLanPackage
         var width = reader.ReadUInt32(); var height = reader.ReadUInt32();
         var variance = reader.ReadUInt32(); var flags = reader.ReadUInt32(); var expectedChecksum = reader.ReadUInt32();
         if (width is < MapProject.MinGridSize or > MapProject.MaxGridSize || width != height || variance > 50 ||
-            (flags & ~0x3Fu) != 0 || (flags & 7u) != 7u)
+            (flags & ~AnchorPackage.KnownFlags) != 0 || (flags & 7u) != 7u)
             throw new InvalidDataException("The map terrain payload header is invalid.");
         var count = checked((int)(width * height));
         var terrain = ReadExactly(reader, count); var roles = ReadExactly(reader, count);
@@ -325,14 +325,16 @@ public sealed partial class MapLanPackage
         var playerCount = reader.ReadUInt32();
         if (playerCount > ManualPlayerStart.MaximumSlot) throw new InvalidDataException("The map contains too many player starts.");
         var starts = ReadExactly(reader, checked((int)playerCount * 10));
+        var amounts = (flags & AnchorPackage.ResourceAmountsFlag) != 0 ? ReadExactly(reader, ResourceAmounts.ByteLength) : [];
         if (memory.Position != memory.Length) throw new InvalidDataException("The map terrain payload has trailing data.");
         uint checksum = 2166136261;
-        foreach (var section in new[] { terrain, roles, elevations, ramps, cliffs, resources, starts })
+        foreach (var section in new[] { terrain, roles, elevations, ramps, cliffs, resources, starts, amounts })
             foreach (var value in section) checksum = unchecked((checksum ^ value) * 16777619);
         if (checksum != expectedChecksum) throw new InvalidDataException("The map terrain payload failed integrity verification.");
         var map = new MapProject
         {
             GridSize = (int)width, Variance = (int)variance, PreserveCoastline = (flags & AnchorPackage.PreserveCoastlineFlag) != 0,
+            ResourceAmounts = amounts.Length == 0 ? null : ResourceAmounts.FromBytes(amounts),
             Cells = terrain.Select(value => (int)value).ToArray(), ComponentRoles = roles, RampMask = ramps,
             CliffMask = cliffs.Length == 0 ? new byte[count] : (byte[])cliffs.Clone(),
             ElevationMask = elevations.Select(value => unchecked((sbyte)value)).ToArray()

@@ -16,7 +16,7 @@ internal static class GameCameraPatch
 {
     // Must match TakeLaunchPatches in native/Common/LaunchPatches.h.
     private const string EnvironmentVariable = "EDMW_STUDIO_PATCHES";
-    private const string TurnOffHint = " Turn off Custom camera and Widescreen resolutions in Settings to start the game without them.";
+    private const string TurnOffHint = " Turn off Custom camera, Widescreen resolutions and Skip intros in Settings to start the game without them.";
     private const float StockSoundDistance = 35f;
     private const float SoundFadeStart = 27f / 35f;
 
@@ -42,6 +42,9 @@ internal static class GameCameraPatch
     private static readonly byte[] VideoMemoryPrefix = [0x0F, 0x84, 0x87, 0x00, 0x00, 0x00, 0x80, 0x7D, 0xFB, 0x00];
     // Code in front of the bottom edge of the button and panel frames.
     private static readonly byte[] BottomEdgePrefix = [0x8B, 0xCE, 0xE8, 0x6B, 0x0A, 0x00, 0x00, 0xD9, 0x46, 0x24];
+    // Code in front of the check whether the list of intro videos is empty.
+    private static readonly byte[] IntroPrefix = [0x8D, 0x45, 0xA8, 0x89, 0x45, 0xE0, 0x8B, 0x45, 0xA0, 0x3B, 0xC8, 0x89, 0x4D, 0xE4];
+    private const uint StockIntroBranch = 0x0F842E02;
     private const uint StockAspectBranch = 0x7509518B;
     private const uint StockColorDepthBranch = 0x741B83FE;
     private const uint StockVideoMemoryBranch = 0x74178BC6;
@@ -51,9 +54,10 @@ internal static class GameCameraPatch
     public static IReadOnlyList<GameMemoryPatch> ForGame(string executable)
     {
         var preferences = GameCameraPreferences.Load();
-        if (!preferences.Enabled && !preferences.Widescreen) return [];
+        if (!preferences.Enabled && !preferences.Widescreen && !preferences.SkipIntros) return [];
         var data = File.ReadAllBytes(executable);
-        return [.. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data, preferences.Dxvk) : []];
+        return [.. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data, preferences.Dxvk) : [],
+            .. preferences.SkipIntros ? CreateSkipIntros(data) : []];
     }
 
     public static IReadOnlyList<GameMemoryPatch> Create(byte[] executable, GameCameraPreferences preferences)
@@ -110,6 +114,19 @@ internal static class GameCameraPatch
             // The bottom edge used the thickness scaled by width (+0xE4) instead of height (+0xE8).
             new(ToRva(executable, edge), StockBottomEdge, 0x8B86E800)
         ];
+    }
+
+    /// <summary>
+    /// Starts the game without its two company videos: the jump taken when there is nothing to play is always taken.
+    /// The game uses the same way itself when it is started without videos.
+    /// </summary>
+    public static IReadOnlyList<GameMemoryPatch> CreateSkipIntros(byte[] executable)
+    {
+        if (FindValues(executable, IntroPrefix, 1) is not { } intro ||
+            BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(intro)) != StockIntroBranch)
+            throw new InvalidDataException("The intro videos were not found in this EDMW executable." + TurnOffHint);
+        // NOP and JMP have the same length as the conditional jump, so its distance stays valid.
+        return [new(ToRva(executable, intro), StockIntroBranch, 0x90E92E02)];
     }
 
     /// <summary>Hands the patches to a bundled native launcher.</summary>
@@ -206,6 +223,12 @@ internal static class GameCameraPatch
             "The widescreen patches must map to their loaded addresses.");
         Require(Encode(CreateWidescreen(display, true)).Contains("0000115E:40060000:000A0000;00001196:B0040000:A0050000;", StringComparison.Ordinal),
             "DXVK must raise the resolution limits.");
+        var intro = (byte[])executable.Clone();
+        byte[] introCode = [.. IntroPrefix, 0x0F, 0x84, 0x2E, 0x02, 0x00, 0x00];
+        introCode.CopyTo(intro, 0x340);
+        Require(Encode(CreateSkipIntros(intro)) == "0000114E:0F842E02:90E92E02", "The intro patch must map to its loaded address.");
+        try { CreateSkipIntros(executable); throw new InvalidOperationException("A file without the intro code was accepted."); }
+        catch (InvalidDataException) { }
         Rejects([.. executable, .. CameraPrefix, .. new byte[8]], "An ambiguous camera match was accepted.");
         Rejects(new byte[1024], "An unrelated file was accepted.");
 
@@ -259,7 +282,7 @@ internal static class GameCameraPatch
                 return new(process);
             var error = Marshal.GetLastWin32Error();
             throw new InvalidOperationException(error == ErrorElevationRequired
-                ? "EDMW is set to run as administrator. Start Mod Studio as administrator to use the custom camera or widescreen resolutions, or turn them off in Settings."
+                ? "EDMW is set to run as administrator. Start Mod Studio as administrator to use the custom camera, widescreen resolutions or Skip intros, or turn them off in Settings."
                 : "Windows could not start EDMW: " + new Win32Exception(error).Message);
         }
 
