@@ -1,0 +1,47 @@
+name: Build Windows executable
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - name: Build
+        run: ./build.ps1
+      - name: Run self-test
+        run: |
+          $stdout = Join-Path $env:RUNNER_TEMP 'self-test.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'self-test-errors.log'
+          $process = Start-Process -FilePath (Join-Path $PWD 'dist/EDMW Mod Studio.exe') -ArgumentList '--self-test' -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          Get-Content -LiteralPath $stdout
+          if ($process.ExitCode -ne 0) { Get-Content -LiteralPath $stderr; throw 'Self-test failed.' }
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: EDMW-Mod-Studio-${{ github.sha }}
+          path: |
+            dist/EDMW Mod Studio.exe
+            dist/THIRD-PARTY-NOTICES.md
+          if-no-files-found: error
+          retention-days: 30
