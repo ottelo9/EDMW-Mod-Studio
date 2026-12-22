@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace EDMWMapDesigner.Generation;
 
-/// <summary>The optional camera override applied to games started from Mod Studio.</summary>
+/// <summary>The optional camera and resolution changes applied to games started from Mod Studio.</summary>
 internal sealed class GameCameraPreferences
 {
     public const int MinimumZoom = 11;
@@ -17,6 +17,8 @@ internal sealed class GameCameraPreferences
     public int Zoom { get; set; } = DefaultZoom;
     /// <summary>Rear clipping distance; the unmodified game uses about 26.3.</summary>
     public int View { get; set; } = DefaultView;
+    /// <summary>Lists resolutions other than 4:3 in the game's video options.</summary>
+    public bool Widescreen { get; set; }
 
     public static GameCameraPreferences Load()
     {

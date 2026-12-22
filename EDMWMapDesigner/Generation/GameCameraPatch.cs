@@ -8,7 +8,7 @@ namespace EDMWMapDesigner.Generation;
 internal readonly record struct GameMemoryPatch(uint Rva, uint Expected, uint Value);
 
 /// <summary>
-/// Changes the camera constants of a newly started game in memory. Empires_DMW.exe is only read,
+/// Changes the camera constants and resolution limits of a newly started game in memory. Empires_DMW.exe is only read,
 /// so its checksum stays valid for civilization installation, runtime effects and internet play.
 /// The constants were located by j-frei's EmpiresDMWZoomChanger.
 /// </summary>
@@ -16,7 +16,7 @@ internal static class GameCameraPatch
 {
     // Must match TakeLaunchPatches in native/Common/LaunchPatches.h.
     private const string EnvironmentVariable = "EDMW_STUDIO_PATCHES";
-    private const string TurnOffHint = " Turn off Custom camera in Settings to start the game without it.";
+    private const string TurnOffHint = " Turn off Custom camera and Widescreen resolutions in Settings to start the game without them.";
     private const float StockSoundDistance = 35f;
     private const float SoundFadeStart = 27f / 35f;
 
@@ -32,11 +32,21 @@ internal static class GameCameraPatch
     private static readonly byte[] LegacyScaleSuffix =
         [0x50, 0xD9, 0x04, 0x24, 0xDE, 0xC9, 0x58, 0x58, 0xD8, 0xC1, 0xDD, 0xDB];
 
-    /// <summary>Returns no patches when the custom camera is off.</summary>
+    // Code in front of the options menu's 4:3 check, color depth and largest width checks.
+    private static readonly byte[] AspectCheckPrefix = [0xDA, 0x75, 0xF0, 0xD8, 0x1D, 0x70, 0x61, 0x7E, 0x00, 0xDF, 0xE0, 0x9E];
+    private static readonly byte[] WidthLimitPrefix =
+        [0x81, 0xFA, 0x20, 0x03, 0x00, 0x00, 0x0F, 0x82, 0xC1, 0x00, 0x00, 0x00, 0x81, 0xFA];
+    private static readonly byte[] ColorDepthPrefix = [0x8B, 0x75, 0xE4, 0x83, 0xFE, 0x10];
+    private const uint StockAspectBranch = 0x7509518B;
+    private const uint StockColorDepthBranch = 0x741B83FE;
+
+    /// <summary>Returns no patches when both options are off.</summary>
     public static IReadOnlyList<GameMemoryPatch> ForGame(string executable)
     {
         var preferences = GameCameraPreferences.Load();
-        return preferences.Enabled ? Create(File.ReadAllBytes(executable), preferences) : [];
+        if (!preferences.Enabled && !preferences.Widescreen) return [];
+        var data = File.ReadAllBytes(executable);
+        return [.. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data) : []];
     }
 
     public static IReadOnlyList<GameMemoryPatch> Create(byte[] executable, GameCameraPreferences preferences)
@@ -59,6 +69,29 @@ internal static class GameCameraPatch
             patches.Add(Patch(executable, sound + 8, 1 / (end - start)));
         }
         return patches;
+    }
+
+    /// <summary>
+    /// Lets the options menu list 32-bit resolutions of any aspect ratio up to 1920x1200, not only 4:3 up to 1600x1200.
+    /// The game crashes while loading a match at 2560x1440, apparently after corrupting its heap.
+    /// </summary>
+    public static IReadOnlyList<GameMemoryPatch> CreateWidescreen(byte[] executable)
+    {
+        if (FindValues(executable, AspectCheckPrefix, 1) is not { } aspect ||
+            FindValues(executable, WidthLimitPrefix, 1) is not { } width ||
+            FindValues(executable, ColorDepthPrefix, 1) is not { } depth ||
+            BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(depth)) != StockColorDepthBranch ||
+            BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(aspect)) != StockAspectBranch)
+            throw new InvalidDataException("The resolution limits were not found in this EDMW executable." + TurnOffHint);
+        return
+        [
+            // Two NOPs replace the conditional jump that skips other aspect ratios.
+            new(ToRva(executable, aspect), StockAspectBranch, 0x9090518B),
+            // Without this jump, only the following 32-bit check accepts a mode.
+            new(ToRva(executable, depth), StockColorDepthBranch, 0x909083FE),
+            // 1920 in file byte order. The original height limit of 1200 stays.
+            new(ToRva(executable, width), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(width)), 0x80070000)
+        ];
     }
 
     /// <summary>Hands the patches to a bundled native launcher.</summary>
@@ -142,6 +175,11 @@ internal static class GameCameraPatch
         legacyCode.CopyTo(legacy, 0x300);
         Require(Encode(Create(legacy, new() { Enabled = true })).Contains("00001104:00004040:0000803F", StringComparison.Ordinal),
             "The zoom factor of an older patched executable must be neutralized.");
+        var display = (byte[])executable.Clone();
+        byte[] displayCode = [.. AspectCheckPrefix, 0x75, 0x09, 0x51, 0x8B, .. WidthLimitPrefix, 0x40, 0x06, 0x00, 0x00, .. ColorDepthPrefix, 0x74, 0x1B, 0x83, 0xFE];
+        displayCode.CopyTo(display, 0x340);
+        Require(Encode(CreateWidescreen(display)) == "0000114C:7509518B:9090518B;00001168:741B83FE:909083FE;0000115E:40060000:80070000",
+            "The resolution limits must map to their loaded addresses.");
         Rejects([.. executable, .. CameraPrefix, .. new byte[8]], "An ambiguous camera match was accepted.");
         Rejects(new byte[1024], "An unrelated file was accepted.");
 
@@ -195,7 +233,7 @@ internal static class GameCameraPatch
                 return new(process);
             var error = Marshal.GetLastWin32Error();
             throw new InvalidOperationException(error == ErrorElevationRequired
-                ? "EDMW is set to run as administrator. Start Mod Studio as administrator to use the custom camera, or turn it off in Settings."
+                ? "EDMW is set to run as administrator. Start Mod Studio as administrator to use the custom camera or widescreen resolutions, or turn them off in Settings."
                 : "Windows could not start EDMW: " + new Win32Exception(error).Message);
         }
 
@@ -245,7 +283,7 @@ internal static class GameCameraPatch
         }
 
         private static InvalidOperationException Failure() =>
-            new("The custom camera could not be applied, so EDMW was not started." + TurnOffHint);
+            new("The game settings from Mod Studio could not be applied, so EDMW was not started." + TurnOffHint);
 
         [StructLayout(LayoutKind.Sequential)]
         private struct StartupInfo

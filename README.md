@@ -8,7 +8,9 @@ EDMW Mod Studio is a Windows tool for creating maps and civilization edits for *
 
 - Fixes a startup crash that occurs when the toolbar does not fit the initial window width.
 - Starts in a normal window instead of maximized.
+- Finds the game on any local drive, and adds a Settings button to the start page.
 - Adds an optional custom camera zoom and view distance, based on the values found by j-frei's [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger).
+- Adds an optional setting that unlocks widescreen resolutions in the game's video options.
 - Builds the executable, and optionally a release, with a manually started GitHub Actions workflow.
 
 These changes were made with Claude, Anthropic's AI assistant.
@@ -18,6 +20,10 @@ These changes were made with Claude, Anthropic's AI assistant.
 [Download the latest release for Windows](https://github.com/ottelo9/EDMW-Mod-Studio/releases/latest)
 
 The self-contained executable runs on 64-bit Windows 10 or later. A compatible game installation is required for game data, installation, and gameplay features.
+
+## German language patch
+
+The GOG version of the game is English only. A [German patch with texts and speech](https://www.compiware-forum.de/downloads/file/264-empires-dawn-of-the-modern-world-deutsch-patch/#overview) is available from the Compiware forum. It is a separate download that is neither included in nor maintained by this project, and it has not been tested with every Mod Studio feature.
 
 ## Features
 

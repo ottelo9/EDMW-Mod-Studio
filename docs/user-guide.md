@@ -121,6 +121,10 @@ Open **Settings** with the gear button and turn on **Custom camera** to zoom fur
 
 The values are applied in memory each time the game is started from Mod Studio, including with runtime effects or a prepared game network. `Empires_DMW.exe` is not modified, and games started elsewhere keep their own camera. An executable already changed by EmpiresDMWZoomChanger also works; the values chosen here replace its zoom for that launch. Changes take effect at the next launch. Multiplayer use has not been verified.
 
+## Widescreen resolutions
+
+The game's video options only list 4:3 resolutions up to 1600x1200. Turn on **Widescreen resolutions** in **Settings** and start the game from Mod Studio to list all 32-bit resolutions of the monitor from 800x600 to 1920x1200, including widescreen ones; the outdated 16-bit modes are hidden. Larger resolutions are not offered because the game crashes when a match is loaded at 2560x1440. Then choose one in the game under **Options > Video**. Menu text is drawn at the selected resolution, so a higher one also looks sharper; the background pictures keep their original detail. Like the custom camera, this changes only the running game.
+
 ## Editing controls
 
 - **Left drag:** paint with the active terrain or enabled paint mode.

@@ -622,6 +622,9 @@ public sealed partial class MainForm : Form
         dashboard.Controls.Add(launch);
         dashboard.Controls.Add(maps);
         dashboard.Controls.Add(civilizationEdits);
+        var settings = new DashboardPlaqueButton { Glyph = "\uE713", Text = "Settings", AccessibleName = "Open Settings" };
+        settings.Click += (_, _) => ShowGameSettings();
+        dashboard.Controls.Add(settings);
 
         void ArrangeCards()
         {
@@ -639,6 +642,7 @@ public sealed partial class MainForm : Form
             civilizations.Bounds = Frame(0.663f, 0.105f, 0.225f, 0.368f);
             maps.Bounds = Frame(0.188f, 0.535f, 0.298f, 0.319f);
             civilizationEdits.Bounds = Frame(0.514f, 0.535f, 0.298f, 0.319f);
+            settings.Bounds = Frame(0.838f, 0.545f, 0.082f, 0.135f);
         }
 
         generator.TabIndex = 0;
@@ -646,6 +650,7 @@ public sealed partial class MainForm : Form
         civilizations.TabIndex = 2;
         maps.TabIndex = 3;
         civilizationEdits.TabIndex = 4;
+        settings.TabIndex = 5;
         dashboard.Resize += (_, _) => ArrangeCards();
         dashboard.HandleCreated += (_, _) =>
         {
@@ -3714,7 +3719,7 @@ public sealed partial class MainForm : Form
             ShowInTaskbar = false,
             MaximizeBox = false,
             MinimizeBox = false,
-            ClientSize = new Size(600, 446),
+            ClientSize = new Size(600, 522),
             BackColor = MedievalTheme.Sidebar,
             ForeColor = MedievalTheme.Text,
             Font = MedievalTheme.UiFont()
@@ -3889,6 +3894,25 @@ public sealed partial class MainForm : Form
         zoom.ValueChanged += (_, _) => ApplyCameraPreferences();
         view.ValueChanged += (_, _) => ApplyCameraPreferences();
         layout.Controls.Add(cameraStatus);
+        var widescreen = new MedievalToggleSwitch
+        {
+            Text = "Widescreen resolutions", AutoSize = true, Checked = camera.Widescreen,
+            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 15, 0, 0)
+        };
+        StyleCheckBox(widescreen);
+        layout.Controls.Add(widescreen);
+        var widescreenStatus = new Label
+        {
+            AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted,
+            Text = "Up to 1920x1200. Choose the resolution in the game under Options > Video."
+        };
+        widescreen.CheckedChanged += (_, _) =>
+        {
+            camera.Widescreen = widescreen.Checked;
+            try { camera.Save(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { widescreenStatus.Text = "The setting could not be saved."; }
+        };
+        layout.Controls.Add(widescreenStatus);
         var actions = new FlowLayoutPanel
         {
             AutoSize = true,

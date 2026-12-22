@@ -249,6 +249,10 @@ internal sealed class DashboardPlaqueButton : Button
     private bool _hovered;
     private bool _pressed;
 
+    /// <summary>Optional symbol from the Segoe MDL2 Assets font, shown above the text.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public string? Glyph { get; init; }
+
     public DashboardPlaqueButton()
     {
         FlatStyle = FlatStyle.Flat;
@@ -291,6 +295,14 @@ internal sealed class DashboardPlaqueButton : Button
         }
 
         var textBounds = Rectangle.Inflate(inner, -5, -1);
+        if (Glyph is not null)
+        {
+            var glyphBounds = Rectangle.FromLTRB(textBounds.Left, textBounds.Top + textBounds.Height / 10, textBounds.Right, textBounds.Top + textBounds.Height * 65 / 100);
+            textBounds = Rectangle.FromLTRB(textBounds.Left, glyphBounds.Bottom, textBounds.Right, textBounds.Bottom - textBounds.Height / 12);
+            using var glyphFont = new Font("Segoe MDL2 Assets", Math.Max(8, Math.Min(glyphBounds.Height, glyphBounds.Width) * 0.8f), GraphicsUnit.Pixel);
+            TextRenderer.DrawText(e.Graphics, Glyph, glyphFont, glyphBounds, _hovered ? MedievalTheme.GoldBright : MedievalTheme.Gold,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
         var textShadowBounds = new Rectangle(textBounds.X + 1, textBounds.Y + 1, textBounds.Width, textBounds.Height);
         TextRenderer.DrawText(e.Graphics, Text, Font, textShadowBounds, Color.FromArgb(220, 0, 0, 0),
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);

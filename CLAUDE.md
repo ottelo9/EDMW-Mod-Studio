@@ -51,3 +51,13 @@ The native launchers accept only the executable with SHA-256 `9A713D50...AF4AE3`
 - The defaults 30 and 50 follow [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger). Its [issue 1](https://github.com/j-frei/EmpiresDMWZoomChanger/issues/1) reports smearing with view 260 at zoom factor 3, and good results with view 50.
 - The 2020 version of that tool appends a `.text2` section that multiplies the zoom by a factor; the patch sets it to 1. The 2026 version changes the constants directly.
 - That tool is LGPL-3.0: use its findings with credit, but do not copy its code.
+
+## Widescreen resolutions
+
+`GameCameraPatch.CreateWidescreen` changes three places in the game code, using the same launch mechanism (addresses for the supported executable, image base 0x400000):
+
+- `0x67DDFF`: skips modes whose height divided by width is not exactly 0.75.
+- `0x5A447B`: accepts 16-bit modes in addition to 32-bit ones.
+- `0x5A44A9`: largest accepted width, raised from 1600 to 1920. The height limit (1200, at `0x5A44C4`) is unchanged.
+- Do not raise the limit further without a fix: at 2560x1440 the game crashed twice while loading a match, once in the NVIDIA driver and once in the Windows heap, which points to a buffer overrun. 1920x1080 worked.
+- The selected mode is stored in `HKCU\Software\SSSI\Empires` (`Game Window Width`, `Game Window Height`, `Game Bit Depth`). Menu fonts scale with width / 1024 and height / 768.
