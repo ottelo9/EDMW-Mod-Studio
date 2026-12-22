@@ -46,6 +46,10 @@ cl /nologo /std:c++17 /O2 /W4 /WX /EHsc /MT /GS /Fo:build\UnitEffectModsPanelTes
 if errorlevel 1 exit /b %errorlevel%
 build\UnitEffectModsPanelTests.exe
 if errorlevel 1 exit /b %errorlevel%
+cl /nologo /std:c++17 /O2 /W4 /WX /EHsc /MT /GS /Fo:build\LaunchPatchesTests.obj /Fe:build\LaunchPatchesTests.exe ..\Common\LaunchPatchesTests.cpp /link /MACHINE:X86 /DYNAMICBASE /NXCOMPAT /Brepro /MANIFEST:EMBED /MANIFESTUAC:"level='asInvoker' uiAccess='false'"
+if errorlevel 1 exit /b %errorlevel%
+build\LaunchPatchesTests.exe
+if errorlevel 1 exit /b %errorlevel%
 :compile_runtime
 cl /nologo /std:c++17 /O2 /W4 /WX /EHsc /MT /GS /LD /Fo:build\ /Fe:build\EDMWEffects.dll EDMWEffects.cpp UnitEffectNative.cpp UnitEffectExtras.cpp UnitEffectProduction.cpp NativeAbilityBindings.cpp UnitEffectModsPanel.cpp UnitEffectActionsNative.cpp UnitEffectSpawnNative.cpp UnitEffectAbilityCostsNative.cpp /link /DEF:EDMWEffects.def /MACHINE:X86 /DYNAMICBASE /NXCOMPAT /Brepro
 if errorlevel 1 exit /b %errorlevel%

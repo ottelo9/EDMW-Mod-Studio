@@ -1,0 +1,292 @@
+using System.Buffers.Binary;
+using System.ComponentModel;
+using System.Reflection.PortableExecutable;
+using System.Runtime.InteropServices;
+
+namespace EDMWMapDesigner.Generation;
+
+internal readonly record struct GameMemoryPatch(uint Rva, uint Expected, uint Value);
+
+/// <summary>
+/// Changes the camera constants of a newly started game in memory. Empires_DMW.exe is only read,
+/// so its checksum stays valid for civilization installation, runtime effects and internet play.
+/// The constants were located by j-frei's EmpiresDMWZoomChanger.
+/// </summary>
+internal static class GameCameraPatch
+{
+    // Must match TakeLaunchPatches in native/Common/LaunchPatches.h.
+    private const string EnvironmentVariable = "EDMW_STUDIO_PATCHES";
+    private const string TurnOffHint = " Turn off Custom camera in Settings to start the game without it.";
+    private const float StockSoundDistance = 35f;
+    private const float SoundFadeStart = 27f / 35f;
+
+    // Constants directly in front of the camera and sound-distance values.
+    private static readonly byte[] CameraPrefix =
+        [0x00, 0x00, 0xAA, 0x42, 0x83, 0xC0, 0x2A, 0x3F, 0x00, 0x00, 0xB4, 0x42, 0x00, 0x00, 0xC8, 0x41, 0x00, 0x00, 0xB4, 0x42];
+    private static readonly byte[] SoundPrefix =
+        [0x00, 0x00, 0xC0, 0x3F, 0x8F, 0xC2, 0xB5, 0x3F, 0x0A, 0xD7, 0xA3, 0x3B, 0x0A, 0xD7, 0xA3, 0xBB, 0x00, 0x00, 0x80, 0x3F];
+
+    // The 2020 EmpiresDMWZoomChanger appends code that multiplies the camera distance by a float stored
+    // between these two parts. It must be neutral, or both zooms would be combined.
+    private static readonly byte[] LegacyScalePrefix = [0xD8, 0xCB, 0x50, 0xB8];
+    private static readonly byte[] LegacyScaleSuffix =
+        [0x50, 0xD9, 0x04, 0x24, 0xDE, 0xC9, 0x58, 0x58, 0xD8, 0xC1, 0xDD, 0xDB];
+
+    /// <summary>Returns no patches when the custom camera is off.</summary>
+    public static IReadOnlyList<GameMemoryPatch> ForGame(string executable)
+    {
+        var preferences = GameCameraPreferences.Load();
+        return preferences.Enabled ? Create(File.ReadAllBytes(executable), preferences) : [];
+    }
+
+    public static IReadOnlyList<GameMemoryPatch> Create(byte[] executable, GameCameraPreferences preferences)
+    {
+        var camera = FindValues(executable, CameraPrefix, 2) ??
+            throw new InvalidDataException("The camera settings were not found in this EDMW executable." + TurnOffHint);
+        var patches = new List<GameMemoryPatch>
+        {
+            Patch(executable, camera, -preferences.Zoom),
+            Patch(executable, camera + 4, preferences.View)
+        };
+        if (FindLegacyScale(executable) is { } scale) patches.Add(Patch(executable, scale, 1));
+        // Units near the far edge would otherwise be visible but silent.
+        if (FindValues(executable, SoundPrefix, 3) is { } sound)
+        {
+            var end = Math.Max(StockSoundDistance, preferences.View);
+            var start = end * SoundFadeStart;
+            patches.Add(Patch(executable, sound, start));
+            patches.Add(Patch(executable, sound + 4, end));
+            patches.Add(Patch(executable, sound + 8, 1 / (end - start)));
+        }
+        return patches;
+    }
+
+    /// <summary>Hands the patches to a bundled native launcher.</summary>
+    public static void AddTo(System.Diagnostics.ProcessStartInfo launcher, IReadOnlyList<GameMemoryPatch> patches)
+    {
+        if (patches.Count == 0) launcher.Environment.Remove(EnvironmentVariable);
+        else launcher.Environment[EnvironmentVariable] = Encode(patches);
+    }
+
+    internal static string Encode(IReadOnlyList<GameMemoryPatch> patches) => string.Join(';',
+        patches.Select(patch => $"{patch.Rva:X8}:{patch.Expected:X8}:{patch.Value:X8}"));
+
+    /// <summary>Starts the game suspended, applies the patches, and lets it run.</summary>
+    public static void Launch(string executable, string workingDirectory, IReadOnlyList<GameMemoryPatch> patches)
+    {
+        using var game = SuspendedProcess.Start(executable, workingDirectory);
+        game.Apply(patches);
+        game.Resume();
+    }
+
+    /// <summary>Applies the patches to a real suspended game and stops it before any game code runs.</summary>
+    internal static IReadOnlyList<float> Probe(string executable, IReadOnlyList<GameMemoryPatch> patches)
+    {
+        using var game = SuspendedProcess.Start(executable, Path.GetDirectoryName(executable)!);
+        game.Apply(patches);
+        return patches.Select(patch => BitConverter.UInt32BitsToSingle(BinaryPrimitives.ReverseEndianness(game.Read(patch.Rva)))).ToArray();
+    }
+
+    private static int? FindValues(byte[] executable, byte[] prefix, int count)
+    {
+        var data = executable.AsSpan();
+        var match = data.IndexOf(prefix);
+        // An ambiguous match could change an unrelated value.
+        if (match < 0 || data[(match + 1)..].IndexOf(prefix) >= 0) return null;
+        var values = match + prefix.Length;
+        return values + count * sizeof(float) <= data.Length ? values : null;
+    }
+
+    private static int? FindLegacyScale(byte[] executable)
+    {
+        if (FindValues(executable, LegacyScaleSuffix, 0) is not { } end) return null;
+        var scale = end - LegacyScaleSuffix.Length - sizeof(float);
+        var prefix = scale - LegacyScalePrefix.Length;
+        return prefix >= 0 && executable.AsSpan(prefix, LegacyScalePrefix.Length).SequenceEqual(LegacyScalePrefix) ? scale : null;
+    }
+
+    private static GameMemoryPatch Patch(byte[] executable, int offset, float value)
+    {
+        // Fields hold the bytes in file order, as in the encoded form.
+        Span<byte> bytes = stackalloc byte[sizeof(float)];
+        BinaryPrimitives.WriteSingleLittleEndian(bytes, value);
+        return new(ToRva(executable, offset), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(offset)),
+            BinaryPrimitives.ReadUInt32BigEndian(bytes));
+    }
+
+    private static uint ToRva(byte[] executable, int offset)
+    {
+        try
+        {
+            using var reader = new PEReader(new MemoryStream(executable, writable: false));
+            if (reader.PEHeaders.CoffHeader.Machine == Machine.I386)
+                foreach (var section in reader.PEHeaders.SectionHeaders)
+                    if (offset >= section.PointerToRawData && offset + sizeof(float) <= section.PointerToRawData + section.SizeOfRawData)
+                        return checked((uint)(section.VirtualAddress + offset - section.PointerToRawData));
+        }
+        catch (BadImageFormatException) { }
+        throw new InvalidDataException("This EDMW executable has an unsupported layout." + TurnOffHint);
+    }
+
+    internal static void Verify()
+    {
+        var executable = CreateFixture();
+        var patches = Create(executable, new() { Enabled = true, Zoom = 30, View = 50 });
+        Require(Encode(patches).StartsWith("00001014:D7A328C1:0000F0C1;00001018:ECD1D241:00004842;", StringComparison.Ordinal) &&
+            patches.Count == 5, "Camera values must map to their loaded addresses.");
+        Require(patches[3].Value == 0x00004842 &&
+            Create(executable, new() { Enabled = true, Zoom = 11, View = 27 })[3].Value == 0x00000C42,
+            "Sound distance must follow the view distance without dropping below the original.");
+        var legacy = (byte[])executable.Clone();
+        byte[] legacyCode = [.. LegacyScalePrefix, 0x00, 0x00, 0x40, 0x40, .. LegacyScaleSuffix];
+        legacyCode.CopyTo(legacy, 0x300);
+        Require(Encode(Create(legacy, new() { Enabled = true })).Contains("00001104:00004040:0000803F", StringComparison.Ordinal),
+            "The zoom factor of an older patched executable must be neutralized.");
+        Rejects([.. executable, .. CameraPrefix, .. new byte[8]], "An ambiguous camera match was accepted.");
+        Rejects(new byte[1024], "An unrelated file was accepted.");
+
+        static void Rejects(byte[] data, string message)
+        {
+            try { Create(data, new() { Enabled = true }); }
+            catch (InvalidDataException) { return; }
+            throw new InvalidOperationException(message);
+        }
+        static void Require(bool condition, string message)
+        {
+            if (!condition) throw new InvalidOperationException(message);
+        }
+    }
+
+    private static byte[] CreateFixture()
+    {
+        // A minimal x86 PE whose only section is stored at 0x200 and loaded at 0x1000.
+        var data = new byte[0x400];
+        void Write16(int offset, int value) => BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(offset), (ushort)value);
+        void Write32(int offset, int value) => BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(offset), value);
+        Write16(0, 0x5A4D); Write32(0x3C, 0x40); Write32(0x40, 0x4550);
+        Write16(0x44, 0x14C); Write16(0x46, 1); Write16(0x54, 0xE0); Write16(0x56, 0x102);
+        Write16(0x58, 0x10B); Write32(0x58 + 28, 0x400000); Write32(0x58 + 32, 0x1000); Write32(0x58 + 36, 0x200);
+        Write32(0x58 + 56, 0x2000); Write32(0x58 + 60, 0x200); Write32(0x58 + 92, 16);
+        const int section = 0x58 + 0xE0;
+        ".rdata"u8.CopyTo(data.AsSpan(section));
+        Write32(section + 8, 0x200); Write32(section + 12, 0x1000); Write32(section + 16, 0x200); Write32(section + 20, 0x200);
+        CameraPrefix.CopyTo(data, 0x200);
+        new byte[] { 0xD7, 0xA3, 0x28, 0xC1, 0xEC, 0xD1, 0xD2, 0x41 }.CopyTo(data, 0x214);
+        SoundPrefix.CopyTo(data, 0x240);
+        return data;
+    }
+
+    private sealed class SuspendedProcess : IDisposable
+    {
+        private const uint CreateSuspended = 0x4;
+        private const uint PageReadWrite = 0x4;
+        private const int ProcessWow64Information = 26;
+        private const int ErrorElevationRequired = 740;
+        private readonly ProcessInformation _process;
+        private bool _resumed;
+
+        private SuspendedProcess(ProcessInformation process) => _process = process;
+
+        public static SuspendedProcess Start(string executable, string workingDirectory)
+        {
+            var startup = new StartupInfo { Size = Marshal.SizeOf<StartupInfo>() };
+            if (CreateProcess(executable, $"\"{executable}\"".ToCharArray().Append('\0').ToArray(), 0, 0, false, CreateSuspended, 0,
+                    workingDirectory, ref startup, out var process))
+                return new(process);
+            var error = Marshal.GetLastWin32Error();
+            throw new InvalidOperationException(error == ErrorElevationRequired
+                ? "EDMW is set to run as administrator. Start Mod Studio as administrator to use the custom camera, or turn it off in Settings."
+                : "Windows could not start EDMW: " + new Win32Exception(error).Message);
+        }
+
+        public void Apply(IReadOnlyList<GameMemoryPatch> patches)
+        {
+            foreach (var patch in patches)
+            {
+                if (Read(patch.Rva) != patch.Expected) throw Failure();
+                var address = Address(patch.Rva);
+                var bytes = new byte[sizeof(uint)];
+                BinaryPrimitives.WriteUInt32BigEndian(bytes, patch.Value);
+                if (!VirtualProtectEx(_process.Process, address, (nuint)bytes.Length, PageReadWrite, out var protection)) throw Failure();
+                var written = WriteProcessMemory(_process.Process, address, bytes, (nuint)bytes.Length, out var count) && count == (nuint)bytes.Length;
+                if (!VirtualProtectEx(_process.Process, address, (nuint)bytes.Length, protection, out _) || !written) throw Failure();
+            }
+        }
+
+        public uint Read(uint rva) => BinaryPrimitives.ReadUInt32BigEndian(ReadBytes(Address(rva)));
+
+        public void Resume()
+        {
+            if (ResumeThread(_process.Thread) == uint.MaxValue) throw Failure();
+            _resumed = true;
+        }
+
+        public void Dispose()
+        {
+            // Never leave an unpatched or suspended game behind after a failure.
+            if (!_resumed) TerminateProcess(_process.Process, 5);
+            CloseHandle(_process.Thread);
+            CloseHandle(_process.Process);
+        }
+
+        private nint Address(uint rva)
+        {
+            // The game is x86 and this process is x64: PEB32::ImageBaseAddress is at offset 8.
+            if (NtQueryInformationProcess(_process.Process, ProcessWow64Information, out var environmentBlock, nint.Size, 0) < 0 ||
+                environmentBlock == 0) throw Failure();
+            return (nint)(BinaryPrimitives.ReadUInt32LittleEndian(ReadBytes(environmentBlock + 8)) + (long)rva);
+        }
+
+        private byte[] ReadBytes(nint address)
+        {
+            var bytes = new byte[sizeof(uint)];
+            if (!ReadProcessMemory(_process.Process, address, bytes, (nuint)bytes.Length, out var count) || count != (nuint)bytes.Length) throw Failure();
+            return bytes;
+        }
+
+        private static InvalidOperationException Failure() =>
+            new("The custom camera could not be applied, so EDMW was not started." + TurnOffHint);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct StartupInfo
+        {
+            public int Size;
+            public nint Reserved, Desktop, Title;
+            public int X, Y, Width, Height, CharacterWidth, CharacterHeight, FillAttribute, Flags;
+            public short ShowWindow, ReservedSize;
+            public nint ReservedData, StandardInput, StandardOutput, StandardError;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct ProcessInformation
+        {
+            public nint Process, Thread;
+            public int ProcessId, ThreadId;
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateProcessW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CreateProcess(string application, [In, Out] char[] commandLine, nint processSecurity, nint threadSecurity,
+            [MarshalAs(UnmanagedType.Bool)] bool inheritHandles, uint flags, nint environment, string directory,
+            ref StartupInfo startup, out ProcessInformation process);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool ReadProcessMemory(nint process, nint address, [Out] byte[] buffer, nuint size, out nuint count);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool WriteProcessMemory(nint process, nint address, byte[] buffer, nuint size, out nuint count);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool VirtualProtectEx(nint process, nint address, nuint size, uint protection, out uint previous);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern uint ResumeThread(nint thread);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool TerminateProcess(nint process, uint exitCode);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(nint handle);
+        [DllImport("ntdll.dll")]
+        private static extern int NtQueryInformationProcess(nint process, int informationClass, out nint information, int length, nint returnLength);
+    }
+}

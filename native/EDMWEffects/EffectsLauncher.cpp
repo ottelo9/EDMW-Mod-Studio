@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+#include "../Common/LaunchPatches.h"
 #pragma comment(lib, "bcrypt.lib")
 
 namespace {
@@ -62,6 +63,8 @@ int wmain(int argc, wchar_t** argv) {
     if (!initialize) { if (local) FreeLibrary(local); fwprintf(stderr, L"The bundled runtime DLL is missing or invalid.\n"); return 3; }
     const auto initializeOffset = reinterpret_cast<uintptr_t>(initialize) - reinterpret_cast<uintptr_t>(local);
     FreeLibrary(local);
+    std::vector<edmw::LaunchPatch> patches;
+    if (!edmw::TakeLaunchPatches(patches)) { fwprintf(stderr, L"The custom camera settings are invalid.\n"); return 3; }
     const std::wstring executable(argv[1]);
     const auto workingDirectory = executable.substr(0, executable.find_last_of(L"\\/"));
     std::wstring command = L"\"" + executable + L"\"";
@@ -73,7 +76,7 @@ int wmain(int argc, wchar_t** argv) {
     }
     DWORD remoteModule = 0, result = 0;
     const auto load = reinterpret_cast<LPTHREAD_START_ROUTINE>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW"));
-    const bool ready = load && RemoteCall(process.hProcess, load, dll, remoteModule) &&
+    const bool ready = load && edmw::ApplyLaunchPatches(process.hProcess, patches) && RemoteCall(process.hProcess, load, dll, remoteModule) &&
         RemoteCall(process.hProcess, reinterpret_cast<LPTHREAD_START_ROUTINE>(remoteModule + initializeOffset), argv[2], result) && result == 1;
     const bool started = ready && ResumeThread(process.hThread) != static_cast<DWORD>(-1);
     if (!started) {

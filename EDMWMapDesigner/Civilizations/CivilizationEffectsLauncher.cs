@@ -11,8 +11,14 @@ internal static class CivilizationEffectsLauncher
         {
             var executable = Path.Combine(gamePath, "Empires_DMW.exe");
             var configuration = CivilizationRuntimeConfiguration.Decode(rules);
+            var camera = Generation.GameCameraPatch.ForGame(executable);
             if (configuration.Count == 0)
             {
+                if (camera.Count > 0)
+                {
+                    Generation.GameCameraPatch.Launch(executable, gamePath, camera);
+                    return;
+                }
                 using var game = Process.Start(new ProcessStartInfo(executable) { WorkingDirectory = gamePath, UseShellExecute = true })
                     ?? throw new InvalidOperationException("Windows did not start EDMW.");
                 return;
@@ -45,6 +51,7 @@ internal static class CivilizationEffectsLauncher
             };
             start.ArgumentList.Add(Path.GetFullPath(executable));
             start.ArgumentList.Add(config);
+            Generation.GameCameraPatch.AddTo(start, camera);
             using var launcher = Process.Start(start) ?? throw new InvalidOperationException("Windows did not start the runtime launcher.");
             // Native waits are bounded; completion means the hook was installed
             // before the game was resumed, not merely that a helper was started.

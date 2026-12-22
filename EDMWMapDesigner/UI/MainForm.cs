@@ -3714,7 +3714,7 @@ public sealed partial class MainForm : Form
             ShowInTaskbar = false,
             MaximizeBox = false,
             MinimizeBox = false,
-            ClientSize = new Size(600, 370),
+            ClientSize = new Size(600, 446),
             BackColor = MedievalTheme.Sidebar,
             ForeColor = MedievalTheme.Text,
             Font = MedievalTheme.UiFont()
@@ -3838,6 +3838,57 @@ public sealed partial class MainForm : Form
         receiveMaps.CheckedChanged += (_, _) => ApplyMapLanPreferences();
         mapPort.ValueChanged += (_, _) => ApplyMapLanPreferences();
         layout.Controls.Add(mapLanStatus);
+        var camera = GameCameraPreferences.Load();
+        var cameraRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 5, Margin = new Padding(0, 10, 0, 0) };
+        cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        for (var pair = 0; pair < 2; pair++)
+        {
+            cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            cameraRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
+        }
+        var customCamera = new MedievalToggleSwitch
+        {
+            Text = "Custom camera", AutoSize = true, Checked = camera.Enabled,
+            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0)
+        };
+        StyleCheckBox(customCamera);
+        MedievalNumericUpDown CameraInput(string name, int minimum, int maximum, int value)
+        {
+            var input = new MedievalNumericUpDown
+            {
+                Minimum = minimum, Maximum = maximum, Value = value,
+                Dock = DockStyle.Fill, AccessibleName = name, Margin = new Padding(5, 1, 0, 0),
+                BackColor = MedievalTheme.Input, ForeColor = MedievalTheme.Text, BorderStyle = BorderStyle.FixedSingle
+            };
+            MedievalTheme.StyleTextInput(input);
+            return input;
+        }
+        var zoom = CameraInput("Camera zoom distance", GameCameraPreferences.MinimumZoom, GameCameraPreferences.MaximumZoom, camera.Zoom);
+        var view = CameraInput("Camera view distance", GameCameraPreferences.MinimumView, GameCameraPreferences.MaximumView, camera.View);
+        cameraRow.Controls.Add(customCamera, 0, 0);
+        cameraRow.Controls.Add(new Label { Text = "Zoom", AutoSize = true, ForeColor = MedievalTheme.TextMuted, Margin = new Padding(8, 5, 0, 0) }, 1, 0);
+        cameraRow.Controls.Add(zoom, 2, 0);
+        cameraRow.Controls.Add(new Label { Text = "View", AutoSize = true, ForeColor = MedievalTheme.TextMuted, Margin = new Padding(8, 5, 0, 0) }, 3, 0);
+        cameraRow.Controls.Add(view, 4, 0);
+        layout.Controls.Add(cameraRow);
+        var cameraStatus = new Label { AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted };
+        void UpdateCameraStatus() => cameraStatus.Text = customCamera.Checked
+            ? "Used when launching from Mod Studio. High values can crash the game."
+            : "Off: the game's own camera is used.";
+        void ApplyCameraPreferences()
+        {
+            camera.Enabled = customCamera.Checked;
+            camera.Zoom = (int)zoom.Value;
+            camera.View = (int)view.Value;
+            UpdateCameraStatus();
+            try { camera.Save(); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { cameraStatus.Text = "The camera settings could not be saved."; }
+        }
+        UpdateCameraStatus();
+        customCamera.CheckedChanged += (_, _) => ApplyCameraPreferences();
+        zoom.ValueChanged += (_, _) => ApplyCameraPreferences();
+        view.ValueChanged += (_, _) => ApplyCameraPreferences();
+        layout.Controls.Add(cameraStatus);
         var actions = new FlowLayoutPanel
         {
             AutoSize = true,

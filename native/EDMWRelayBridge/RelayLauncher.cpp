@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include "../Common/LaunchPatches.h"
 #pragma comment(lib, "bcrypt.lib")
 
 namespace {
@@ -65,6 +66,8 @@ int wmain(int argc, wchar_t** argv) {
         !SetEnvironmentVariableW(L"EDMW_RELAY_MODE", L"menu")) {
         fwprintf(stderr, L"Could not configure the relay bridge's native game process.\n"); return 3;
     }
+    std::vector<edmw::LaunchPatch> patches;
+    if (!edmw::TakeLaunchPatches(patches)) { fwprintf(stderr, L"The custom camera settings are invalid.\n"); return 3; }
     std::wstring command = L"\"" + executable + L"\"";
     STARTUPINFOW startup{}; startup.cb = sizeof(startup);
     startup.dwFlags = STARTF_USESHOWWINDOW;
@@ -75,7 +78,7 @@ int wmain(int argc, wchar_t** argv) {
         fwprintf(stderr, L"Windows could not start EDMW (%lu).\n", GetLastError()); return 4;
     }
     const auto loadLibrary = reinterpret_cast<LPTHREAD_START_ROUTINE>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "LoadLibraryW"));
-    const bool injected = loadLibrary && Inject(game.hProcess, loadLibrary, argv[2]);
+    const bool injected = loadLibrary && edmw::ApplyLaunchPatches(game.hProcess, patches) && Inject(game.hProcess, loadLibrary, argv[2]);
     const bool started = injected && ResumeThread(game.hThread) != static_cast<DWORD>(-1);
     if (!started) {
         TerminateProcess(game.hProcess, 5); WaitForSingleObject(game.hProcess, 5000);

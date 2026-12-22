@@ -213,6 +213,7 @@ internal sealed class OnlineGameTrafficBridge : IAsyncDisposable
         var executable = Path.Combine(Path.GetFullPath(gameDirectory), "Empires_DMW.exe");
         if (!File.Exists(executable) || !File.Exists(Path.Combine(Path.GetDirectoryName(executable)!, "TCP Protocol.dll")))
             throw new FileNotFoundException("The selected game folder needs Empires_DMW.exe and TCP Protocol.dll.", executable);
+        var camera = Generation.GameCameraPatch.ForGame(executable);
 
         var sessionDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "EDMW Mod Studio", "Game Relay", Guid.NewGuid().ToString("N"));
@@ -245,6 +246,7 @@ internal sealed class OnlineGameTrafficBridge : IAsyncDisposable
             start.Environment["EDMW_RELAY_MODE"] = "menu";
             start.Environment["EDMW_RELAY_EVENT_PIPE"] = eventPipeName;
             start.Environment["EDMW_RELAY_STATUS_PIPE"] = statusPipeName;
+            Generation.GameCameraPatch.AddTo(start, camera);
             var launcher = Process.Start(start) ?? throw new InvalidOperationException("Windows could not start the relay launcher.");
             var bridge = new OnlineGameTrafficBridge(client, pipe, eventPipe, statusPipe, launcher, tcpProxyListener, sessionDirectory,
                 "menu");

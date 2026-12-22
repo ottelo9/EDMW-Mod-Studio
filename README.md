@@ -8,6 +8,7 @@ EDMW Mod Studio is a Windows tool for creating maps and civilization edits for *
 
 - Fixes a startup crash that occurs when the toolbar does not fit the initial window width.
 - Starts in a normal window instead of maximized.
+- Adds an optional custom camera zoom and view distance, based on the values found by j-frei's [EmpiresDMWZoomChanger](https://github.com/j-frei/EmpiresDMWZoomChanger).
 - Builds the executable, and optionally a release, with a manually started GitHub Actions workflow.
 
 ## Download
@@ -23,6 +24,7 @@ The self-contained executable runs on 64-bit Windows 10 or later. A compatible g
 - Edit supported civilization data, assets, and custom effects.
 - Preview game models, textures, player colors, and animation clips.
 - Collaborate on maps and share map or civilization packages over a LAN or with online friends.
+- Optionally zoom the in-game camera further out when launching from Mod Studio, without changing the game files.
 - Manage installed content from Home, including sharing, merge/unmerge, and uninstall actions.
 - Create public or friends-only matchmaking rooms and invite accepted friends.
 - Route game traffic over direct ICE or the authenticated WSS relay; choose transports and optional gameplay traffic logging in Matchmaking settings.

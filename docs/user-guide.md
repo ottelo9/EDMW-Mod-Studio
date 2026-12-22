@@ -115,6 +115,12 @@ Custom effects belong to their installed civilization package. Uninstall with th
 
 Installation supports verified existing object fields, unit/building/research/command costs, civilization age/name-reference fields, verified scalar modifier effects, and native `.cem` replacement models. Civilization powers expose their actual assignments and activation chains; only verified linked effect operands are writable. `.obj` files can be uploaded and previewed, but native conversion is required before installation. New civilization/definition insertion, unmapped rules and native power parameters, and in-game/multiplayer validation remain incomplete; an unsupported change blocks export rather than being silently skipped. Every multiplayer participant needs matching installed gameplay data.
 
+## Custom camera
+
+Open **Settings** with the gear button and turn on **Custom camera** to zoom further out in the game. **Zoom** is the camera distance (the original game uses about 10.5) and **View** is how far terrain is drawn before it fades into fog (about 26.3 originally). The initial values, 30 and 50, suit 1920x1080. High values can cause glitches or crash the game.
+
+The values are applied in memory each time the game is started from Mod Studio, including with runtime effects or a prepared game network. `Empires_DMW.exe` is not modified, and games started elsewhere keep their own camera. An executable already changed by EmpiresDMWZoomChanger also works; the values chosen here replace its zoom for that launch. Changes take effect at the next launch. Multiplayer use has not been verified.
+
 ## Editing controls
 
 - **Left drag:** paint with the active terrain or enabled paint mode.
