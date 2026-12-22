@@ -11,6 +11,7 @@ internal static class CivilizationEffectsLauncher
         {
             var executable = Path.Combine(gamePath, "Empires_DMW.exe");
             var configuration = CivilizationRuntimeConfiguration.Decode(rules);
+            Generation.DxvkFiles.Apply(Generation.GameCameraPreferences.Load(), gamePath);
             var camera = Generation.GameCameraPatch.ForGame(executable);
             if (configuration.Count == 0)
             {

@@ -19,6 +19,10 @@ internal sealed class GameCameraPreferences
     public int View { get; set; } = DefaultView;
     /// <summary>Lists resolutions other than 4:3 in the game's video options.</summary>
     public bool Widescreen { get; set; }
+    /// <summary>Runs the game through the bundled DXVK, see <see cref="DxvkFiles"/>.</summary>
+    public bool Dxvk { get; set; }
+    /// <summary>Full path and SHA-256 of the DXVK files that Mod Studio placed.</summary>
+    public Dictionary<string, string> DxvkPlaced { get; set; } = [];
 
     public static GameCameraPreferences Load()
     {
@@ -28,6 +32,7 @@ internal sealed class GameCameraPreferences
             var data = File.ReadAllText(PreferencePath);
             if (data.Length > 4096) return new();
             var settings = JsonSerializer.Deserialize<GameCameraPreferences>(data) ?? new();
+            settings.DxvkPlaced ??= [];
             settings.Zoom = Math.Clamp(settings.Zoom, MinimumZoom, MaximumZoom);
             settings.View = Math.Clamp(settings.View, MinimumView, MaximumView);
             return settings;

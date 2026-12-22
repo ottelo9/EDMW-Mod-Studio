@@ -91,6 +91,8 @@ internal static class LanExportIntegrationVerification
                     "Both independent LAN receiver port controls cover valid TCP ports.");
                 var statuses = controls.OfType<Label>().Where(control => control.Text == "Receiving off").ToArray();
                 Require(statuses.Length == 2, "Both receiver statuses are shown with listeners disabled in verification mode.");
+                Require(controls.OfType<CheckBox>().Count(control => control.Text is "Widescreen resolutions" or "Use DXVK (Vulkan)") == 2,
+                    "Settings offers the widescreen and DXVK options.");
                 var actions = controls.Where(control => control is Button or CheckBox or NumericUpDown).ToArray();
                 Require(actions.OfType<Button>().Where(control => control.Name != MedievalDialogFrame.CloseButtonName)
                     .Select(control => control.Text).Order(StringComparer.Ordinal)

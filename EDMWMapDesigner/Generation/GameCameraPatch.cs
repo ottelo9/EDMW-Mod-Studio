@@ -36,9 +36,16 @@ internal static class GameCameraPatch
     private static readonly byte[] AspectCheckPrefix = [0xDA, 0x75, 0xF0, 0xD8, 0x1D, 0x70, 0x61, 0x7E, 0x00, 0xDF, 0xE0, 0x9E];
     private static readonly byte[] WidthLimitPrefix =
         [0x81, 0xFA, 0x20, 0x03, 0x00, 0x00, 0x0F, 0x82, 0xC1, 0x00, 0x00, 0x00, 0x81, 0xFA];
+    private static readonly byte[] HeightLimitPrefix =
+        [0x81, 0xF9, 0x58, 0x02, 0x00, 0x00, 0x0F, 0x82, 0xA6, 0x00, 0x00, 0x00, 0x81, 0xF9];
     private static readonly byte[] ColorDepthPrefix = [0x8B, 0x75, 0xE4, 0x83, 0xFE, 0x10];
+    private static readonly byte[] VideoMemoryPrefix = [0x0F, 0x84, 0x87, 0x00, 0x00, 0x00, 0x80, 0x7D, 0xFB, 0x00];
+    // Code in front of the bottom edge of the button and panel frames.
+    private static readonly byte[] BottomEdgePrefix = [0x8B, 0xCE, 0xE8, 0x6B, 0x0A, 0x00, 0x00, 0xD9, 0x46, 0x24];
     private const uint StockAspectBranch = 0x7509518B;
     private const uint StockColorDepthBranch = 0x741B83FE;
+    private const uint StockVideoMemoryBranch = 0x74178BC6;
+    private const uint StockBottomEdge = 0x8B86E400;
 
     /// <summary>Returns no patches when both options are off.</summary>
     public static IReadOnlyList<GameMemoryPatch> ForGame(string executable)
@@ -46,7 +53,7 @@ internal static class GameCameraPatch
         var preferences = GameCameraPreferences.Load();
         if (!preferences.Enabled && !preferences.Widescreen) return [];
         var data = File.ReadAllBytes(executable);
-        return [.. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data) : []];
+        return [.. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data, preferences.Dxvk) : []];
     }
 
     public static IReadOnlyList<GameMemoryPatch> Create(byte[] executable, GameCameraPreferences preferences)
@@ -72,14 +79,20 @@ internal static class GameCameraPatch
     }
 
     /// <summary>
-    /// Lets the options menu list 32-bit resolutions of any aspect ratio up to 1920x1200, not only 4:3 up to 1600x1200.
-    /// The game crashes while loading a match at 2560x1440, apparently after corrupting its heap.
+    /// Lets the options menu list 32-bit resolutions of any aspect ratio up to 1920x1200, or 2560x1440 with DXVK, not only 4:3 up to 1600x1200.
+    /// At 2560x1440 the NVIDIA Direct3D 8 driver fails to compile a shader and crashes while a match loads; DXVK avoids it.
+    /// Also corrects the button and panel frames, which are only drawn properly at 4:3.
     /// </summary>
-    public static IReadOnlyList<GameMemoryPatch> CreateWidescreen(byte[] executable)
+    public static IReadOnlyList<GameMemoryPatch> CreateWidescreen(byte[] executable, bool dxvk)
     {
         if (FindValues(executable, AspectCheckPrefix, 1) is not { } aspect ||
             FindValues(executable, WidthLimitPrefix, 1) is not { } width ||
+            FindValues(executable, HeightLimitPrefix, 1) is not { } height ||
             FindValues(executable, ColorDepthPrefix, 1) is not { } depth ||
+            FindValues(executable, VideoMemoryPrefix, 1) is not { } memory ||
+            FindValues(executable, BottomEdgePrefix, 1) is not { } edge ||
+            BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(memory)) != StockVideoMemoryBranch ||
+            BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(edge)) != StockBottomEdge ||
             BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(depth)) != StockColorDepthBranch ||
             BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(aspect)) != StockAspectBranch)
             throw new InvalidDataException("The resolution limits were not found in this EDMW executable." + TurnOffHint);
@@ -89,8 +102,13 @@ internal static class GameCameraPatch
             new(ToRva(executable, aspect), StockAspectBranch, 0x9090518B),
             // Without this jump, only the following 32-bit check accepts a mode.
             new(ToRva(executable, depth), StockColorDepthBranch, 0x909083FE),
-            // 1920 in file byte order. The original height limit of 1200 stays.
-            new(ToRva(executable, width), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(width)), 0x80070000)
+            // 2560x1440 or 1920x1200 in file byte order.
+            new(ToRva(executable, width), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(width)), dxvk ? 0x000A0000u : 0x80070000),
+            new(ToRva(executable, height), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(height)), dxvk ? 0xA0050000 : 0xB0040000),
+            // Always skips the video memory check, which misjudges current graphics cards and shortens the list.
+            new(ToRva(executable, memory), StockVideoMemoryBranch, 0xEB178BC6),
+            // The bottom edge used the thickness scaled by width (+0xE4) instead of height (+0xE8).
+            new(ToRva(executable, edge), StockBottomEdge, 0x8B86E800)
         ];
     }
 
@@ -176,10 +194,15 @@ internal static class GameCameraPatch
         Require(Encode(Create(legacy, new() { Enabled = true })).Contains("00001104:00004040:0000803F", StringComparison.Ordinal),
             "The zoom factor of an older patched executable must be neutralized.");
         var display = (byte[])executable.Clone();
-        byte[] displayCode = [.. AspectCheckPrefix, 0x75, 0x09, 0x51, 0x8B, .. WidthLimitPrefix, 0x40, 0x06, 0x00, 0x00, .. ColorDepthPrefix, 0x74, 0x1B, 0x83, 0xFE];
+        byte[] displayCode = [.. AspectCheckPrefix, 0x75, 0x09, 0x51, 0x8B, .. WidthLimitPrefix, 0x40, 0x06, 0x00, 0x00, .. ColorDepthPrefix, 0x74, 0x1B, 0x83, 0xFE,
+            .. VideoMemoryPrefix, 0x74, 0x17, 0x8B, 0xC6, .. BottomEdgePrefix, 0x8B, 0x86, 0xE4, 0x00,
+            .. HeightLimitPrefix, 0xB0, 0x04, 0x00, 0x00];
         displayCode.CopyTo(display, 0x340);
-        Require(Encode(CreateWidescreen(display)) == "0000114C:7509518B:9090518B;00001168:741B83FE:909083FE;0000115E:40060000:80070000",
-            "The resolution limits must map to their loaded addresses.");
+        Require(Encode(CreateWidescreen(display, false)) == "0000114C:7509518B:9090518B;00001168:741B83FE:909083FE;0000115E:40060000:80070000;00001196:B0040000:B0040000;" +
+            "00001176:74178BC6:EB178BC6;00001184:8B86E400:8B86E800",
+            "The widescreen patches must map to their loaded addresses.");
+        Require(Encode(CreateWidescreen(display, true)).Contains("0000115E:40060000:000A0000;00001196:B0040000:A0050000;", StringComparison.Ordinal),
+            "DXVK must raise the resolution limits.");
         Rejects([.. executable, .. CameraPrefix, .. new byte[8]], "An ambiguous camera match was accepted.");
         Rejects(new byte[1024], "An unrelated file was accepted.");
 

@@ -3894,25 +3894,62 @@ public sealed partial class MainForm : Form
         zoom.ValueChanged += (_, _) => ApplyCameraPreferences();
         view.ValueChanged += (_, _) => ApplyCameraPreferences();
         layout.Controls.Add(cameraStatus);
+        var displayRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 10, 0, 0) };
+        displayRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        displayRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var widescreen = new MedievalToggleSwitch
         {
             Text = "Widescreen resolutions", AutoSize = true, Checked = camera.Widescreen,
-            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 15, 0, 0)
+            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0)
         };
         StyleCheckBox(widescreen);
-        layout.Controls.Add(widescreen);
-        var widescreenStatus = new Label
+        var dxvk = new MedievalToggleSwitch
         {
-            AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted,
-            Text = "Up to 1920x1200. Choose the resolution in the game under Options > Video."
+            Text = "Use DXVK (Vulkan)", AutoSize = true, Checked = camera.Dxvk,
+            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0)
         };
+        StyleCheckBox(dxvk);
+        displayRow.Controls.Add(widescreen, 0, 0);
+        displayRow.Controls.Add(dxvk, 1, 0);
+        layout.Controls.Add(displayRow);
+        var displayStatus = new Label
+        {
+            AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted
+        };
+        void UpdateDisplayStatus() => displayStatus.Text = (widescreen.Checked, dxvk.Checked) switch
+        {
+            (true, true) => "Up to 2560x1440. Set it in the game under Options > Video.",
+            (true, false) => "Up to 1920x1200, or 2560x1440 with DXVK. Set it in Options > Video.",
+            (false, true) => "DXVK is placed in the game folder and also used without Mod Studio.",
+            _ => "Off: the game's own resolutions and Direct3D 8 are used."
+        };
+        UpdateDisplayStatus();
         widescreen.CheckedChanged += (_, _) =>
         {
             camera.Widescreen = widescreen.Checked;
+            UpdateDisplayStatus();
             try { camera.Save(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { widescreenStatus.Text = "The setting could not be saved."; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { displayStatus.Text = "The setting could not be saved."; }
         };
-        layout.Controls.Add(widescreenStatus);
+        dxvk.CheckedChanged += (_, _) =>
+        {
+            if (camera.Dxvk == dxvk.Checked) return;
+            camera.Dxvk = dxvk.Checked;
+            try
+            {
+                DxvkFiles.Apply(camera, FindGamePath());
+                camera.Save();
+            }
+            catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                // Setting the preference first keeps the event raised by the switch from applying it again.
+                camera.Dxvk = !camera.Dxvk;
+                dxvk.Checked = camera.Dxvk;
+                MedievalDialog.Show(dialog, error.Message, "Could not change DXVK", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            UpdateDisplayStatus();
+        };
+        layout.Controls.Add(displayStatus);
         var actions = new FlowLayoutPanel
         {
             AutoSize = true,

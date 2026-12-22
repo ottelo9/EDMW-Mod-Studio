@@ -20,6 +20,8 @@ if ($LASTEXITCODE -ne 0) { throw "Native effects build failed with exit code $LA
 & (Join-Path $PSScriptRoot 'native\EDMWRelayBridge\build-native.cmd')
 if ($LASTEXITCODE -ne 0) { throw "Native game network bridge build failed with exit code $LASTEXITCODE" }
 
+& (Join-Path $PSScriptRoot 'native\DXVK\get-dxvk.ps1')
+
 $installerProject = Join-Path $PSScriptRoot 'EDMWMultiplayerInstaller\EDMWMultiplayerInstaller.csproj'
 $installerAsset = Join-Path $PSScriptRoot 'EDMWMapDesigner\Assets'
 $installerOutput = Join-Path $stagingRoot 'map-installer'

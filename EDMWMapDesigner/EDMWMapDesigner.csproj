@@ -22,6 +22,8 @@
     <EmbeddedResource Include="..\native\EDMWAnchored\build\EDMWAnchored.dll" LogicalName="EDMWMapDesigner.Native.EDMWAnchored.dll" />
     <EmbeddedResource Include="..\native\EDMWRelayBridge\build\EDMWRelayBridge.dll" LogicalName="EDMWMapDesigner.Native.EDMWRelayBridge.dll" />
     <EmbeddedResource Include="..\native\EDMWRelayBridge\build\EDMWRelayLauncher.exe" LogicalName="EDMWMapDesigner.Native.EDMWRelayLauncher.exe" />
+    <EmbeddedResource Include="..\native\DXVK\build\d3d8.dll" LogicalName="EDMWMapDesigner.Native.DXVK.d3d8.dll" />
+    <EmbeddedResource Include="..\native\DXVK\build\d3d9.dll" LogicalName="EDMWMapDesigner.Native.DXVK.d3d9.dll" />
     <EmbeddedResource Include="..\THIRD-PARTY-NOTICES.md" LogicalName="EDMWMapDesigner.Licenses.THIRD-PARTY-NOTICES.md" />
     <EmbeddedResource Include="Assets\medieval-command-banner.png" LogicalName="EDMWMapDesigner.Assets.medieval-command-banner.png" />
     <EmbeddedResource Include="Assets\ornate-panel-frame.png" LogicalName="EDMWMapDesigner.Assets.ornate-panel-frame.png" />

@@ -213,6 +213,7 @@ internal sealed class OnlineGameTrafficBridge : IAsyncDisposable
         var executable = Path.Combine(Path.GetFullPath(gameDirectory), "Empires_DMW.exe");
         if (!File.Exists(executable) || !File.Exists(Path.Combine(Path.GetDirectoryName(executable)!, "TCP Protocol.dll")))
             throw new FileNotFoundException("The selected game folder needs Empires_DMW.exe and TCP Protocol.dll.", executable);
+        Generation.DxvkFiles.Apply(Generation.GameCameraPreferences.Load(), Path.GetDirectoryName(executable));
         var camera = Generation.GameCameraPatch.ForGame(executable);
 
         var sessionDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
