@@ -89,6 +89,12 @@ The native launchers accept only the executable with SHA-256 `9A713D50...AF4AE3`
 
 - `GameCameraPatch.CreateSkipIntros` changes the jump at `0x59F20D`, which the game takes when there is no video to play, so that it is always taken. This skips `Data\Movies\Activision.avi` and `SSSI.avi` through the same launch mechanism.
 
+## Loading screen resolution
+
+- The game opens its loading screen in 640x480 (`push 480` at `0x59E37D`, `push 640` at `0x59E382`) and aborts when the screen does not offer that mode: `Verification failure (theNewMode < theModeCount)`, shown by Windows as exception `0x40000015` in `Low-Level Engine.dll+0x21C2C`. The virtual display of Apollo (SudoMaker) starts at 800x600.
+- `GameCameraPatch.CreateLoadingScreen` therefore uses the smallest 32-bit mode of the main screen that is large enough, but only when 640x480 is missing. It has no setting. Tested by the user over Moonlight with 800x600, then 2560x1440 with DXVK.
+- The other 640x480 at `0x59FF8E` is the size of saved screenshots and stays.
+
 ## Resource amounts
 
 - The start content of a mine is `resourceAmount` in `Data\db\dbobjects.dat` (gold 3600, stone 2800), multiplied and then changed by a random amount up to a limit (`0x5909F8`). Both come from the game variant in `db\dbgamevariant.dat` inside `data.ssa`, at record offsets 256 (float) and 292 (integer), record size 332: Standard 7 and 5000, Tournament 1.3 and 500, Scenarios 1 and 0. Trees keep their fixed amount.

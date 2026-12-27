@@ -44,19 +44,25 @@ internal static class GameCameraPatch
     private static readonly byte[] BottomEdgePrefix = [0x8B, 0xCE, 0xE8, 0x6B, 0x0A, 0x00, 0x00, 0xD9, 0x46, 0x24];
     // Code in front of the check whether the list of intro videos is empty.
     private static readonly byte[] IntroPrefix = [0x8D, 0x45, 0xA8, 0x89, 0x45, 0xE0, 0x8B, 0x45, 0xA0, 0x3B, 0xC8, 0x89, 0x4D, 0xE4];
+    // Code in front of the height and width of the loading screen: push 480, push 640.
+    private static readonly byte[] LoadingScreenPrefix = [0x6A, 0x01, 0x5B, 0x53, 0xFF, 0x35, 0x08, 0xEA, 0x99, 0x00, 0x68];
+    private const uint StockLoadingHeight = 0xE0010000;
+    private const uint StockLoadingWidth = 0x80020000;
     private const uint StockIntroBranch = 0x0F842E02;
     private const uint StockAspectBranch = 0x7509518B;
     private const uint StockColorDepthBranch = 0x741B83FE;
     private const uint StockVideoMemoryBranch = 0x74178BC6;
     private const uint StockBottomEdge = 0x8B86E400;
 
-    /// <summary>Returns no patches when both options are off.</summary>
+    /// <summary>Returns no patches when all options are off and the screen offers the loading screen's resolution.</summary>
     public static IReadOnlyList<GameMemoryPatch> ForGame(string executable)
     {
         var preferences = GameCameraPreferences.Load();
-        if (!preferences.Enabled && !preferences.Widescreen && !preferences.SkipIntros) return [];
+        var loadingScreen = ChooseLoadingScreen(ReadScreenModes());
+        if (!preferences.Enabled && !preferences.Widescreen && !preferences.SkipIntros && loadingScreen is null) return [];
         var data = File.ReadAllBytes(executable);
-        return [.. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data, preferences.Dxvk) : [],
+        return [.. loadingScreen is { } mode ? CreateLoadingScreen(data, mode.Width, mode.Height) : [],
+            .. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data, preferences.Dxvk) : [],
             .. preferences.SkipIntros ? CreateSkipIntros(data) : []];
     }
 
@@ -128,6 +134,51 @@ internal static class GameCameraPatch
         // NOP and JMP have the same length as the conditional jump, so its distance stays valid.
         return [new(ToRva(executable, intro), StockIntroBranch, 0x90E92E02)];
     }
+
+    /// <summary>
+    /// Opens the loading screen in another resolution. The game always asks for 640x480 there and aborts when the screen
+    /// does not offer it, as with the virtual displays of streaming tools. An unknown executable is started unchanged.
+    /// </summary>
+    public static IReadOnlyList<GameMemoryPatch> CreateLoadingScreen(byte[] executable, int width, int height)
+    {
+        if (FindValues(executable, LoadingScreenPrefix, 3) is not { } start || executable[start + 4] != 0x68 ||
+            BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(start)) != StockLoadingHeight ||
+            BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(start + 5)) != StockLoadingWidth) return [];
+        return
+        [
+            new(ToRva(executable, start), StockLoadingHeight, BinaryPrimitives.ReverseEndianness((uint)height)),
+            new(ToRva(executable, start + 5), StockLoadingWidth, BinaryPrimitives.ReverseEndianness((uint)width))
+        ];
+    }
+
+    /// <summary>Returns the smallest usable replacement, or null when 640x480 is available or nothing is known.</summary>
+    internal static (int Width, int Height)? ChooseLoadingScreen(IReadOnlyCollection<(int Width, int Height)> modes) =>
+        modes.Contains((640, 480)) ? null : modes.Where(mode => mode.Width >= 640 && mode.Height >= 480)
+            .OrderBy(mode => (long)mode.Width * mode.Height).Select(mode => ((int, int)?)mode).FirstOrDefault();
+
+    /// <summary>Lists the 32-bit resolutions of the main screen, which the game uses.</summary>
+    private static HashSet<(int Width, int Height)> ReadScreenModes()
+    {
+        var modes = new HashSet<(int, int)>();
+        var mode = new DisplayMode { Size = (short)Marshal.SizeOf<DisplayMode>() };
+        for (var index = 0; EnumDisplaySettings(Screen.PrimaryScreen?.DeviceName, index, ref mode); index++)
+            if (mode.BitsPerPixel == 32) modes.Add((mode.Width, mode.Height));
+        return modes;
+    }
+
+    // DEVMODEW; only the fields used here are named.
+    [StructLayout(LayoutKind.Explicit, Size = 220)]
+    private struct DisplayMode
+    {
+        [FieldOffset(68)] public short Size;
+        [FieldOffset(168)] public int BitsPerPixel;
+        [FieldOffset(172)] public int Width;
+        [FieldOffset(176)] public int Height;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "EnumDisplaySettingsW", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumDisplaySettings(string? device, int index, ref DisplayMode mode);
 
     /// <summary>Hands the patches to a bundled native launcher.</summary>
     public static void AddTo(System.Diagnostics.ProcessStartInfo launcher, IReadOnlyList<GameMemoryPatch> patches)
@@ -227,6 +278,15 @@ internal static class GameCameraPatch
         byte[] introCode = [.. IntroPrefix, 0x0F, 0x84, 0x2E, 0x02, 0x00, 0x00];
         introCode.CopyTo(intro, 0x340);
         Require(Encode(CreateSkipIntros(intro)) == "0000114E:0F842E02:90E92E02", "The intro patch must map to its loaded address.");
+        var loading = (byte[])executable.Clone();
+        byte[] loadingCode = [.. LoadingScreenPrefix, 0xE0, 0x01, 0x00, 0x00, 0x68, 0x80, 0x02, 0x00, 0x00, 0xE8, 0x68, 0xE1, 0xFF, 0xFF];
+        loadingCode.CopyTo(loading, 0x340);
+        Require(Encode(CreateLoadingScreen(loading, 800, 600)) == "0000114B:E0010000:58020000;00001150:80020000:20030000",
+            "The loading screen patches must map to their loaded addresses.");
+        Require(CreateLoadingScreen(executable, 800, 600).Count == 0, "An unknown executable must start unchanged.");
+        Require(ChooseLoadingScreen([(1920, 1080), (640, 480), (800, 600)]) is null && ChooseLoadingScreen([]) is null &&
+            ChooseLoadingScreen([(2560, 1440), (800, 600), (320, 240), (1280, 720)]) == (800, 600),
+            "The loading screen must only change when 640x480 is missing.");
         try { CreateSkipIntros(executable); throw new InvalidOperationException("A file without the intro code was accepted."); }
         catch (InvalidDataException) { }
         Rejects([.. executable, .. CameraPrefix, .. new byte[8]], "An ambiguous camera match was accepted.");
