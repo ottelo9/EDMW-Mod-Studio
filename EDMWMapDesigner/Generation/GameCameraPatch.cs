@@ -46,6 +46,24 @@ internal static class GameCameraPatch
     private static readonly byte[] IntroPrefix = [0x8D, 0x45, 0xA8, 0x89, 0x45, 0xE0, 0x8B, 0x45, 0xA0, 0x3B, 0xC8, 0x89, 0x4D, 0xE4];
     // Code in front of the height and width of the loading screen: push 480, push 640.
     private static readonly byte[] LoadingScreenPrefix = [0x6A, 0x01, 0x5B, 0x53, 0xFF, 0x35, 0x08, 0xEA, 0x99, 0x00, 0x68];
+    // The game's routine that reads keyboard and mouse once per frame, from the keyboard call to the check of the mouse.
+    private static readonly byte[] InputRefresh =
+    [
+        0xA1, 0x14, 0x37, 0x7E, 0x00, 0x56, 0x8B, 0xF1, 0x8B, 0x08, 0x8B, 0x01, 0xFF, 0x50, 0x0C, 0xA1, 0xC4, 0xFC, 0x99, 0x00, 0x8B, 0x88, 0x94, 0x00,
+        0x00, 0x00, 0xFF, 0x15, 0x64, 0x48, 0x7E, 0x00, 0xA1, 0x14, 0x3B, 0x7E, 0x00, 0x8B, 0x08, 0x80, 0x79, 0x08, 0x00, 0x75, 0x13
+    ];
+    private const int KeyboardCall = 10;
+    private const int MouseCheck = 39;
+    // Resumes a suspended keyboard while the game is active, then reads it as before.
+    private static readonly byte[] KeyboardRetry =
+    [
+        0x80, 0x7E, 0x6E, 0x00,       // cmp byte [esi+6Eh], 0: the game was deactivated
+        0x75, 0x0D,                   // jne read
+        0x80, 0x79, 0x08, 0x00,       // cmp byte [ecx+8], 0: the keyboard is suspended
+        0x74, 0x07,                   // je read
+        0x51, 0x8B, 0x01, 0xFF, 0x50, 0x10, 0x59, // push ecx; mov eax, [ecx]; call [eax+10h] (Resume); pop ecx
+        0x8B, 0x01, 0xFF, 0x60, 0x0C  // read: mov eax, [ecx]; jmp [eax+0Ch] (Refresh)
+    ];
     private const uint StockLoadingHeight = 0xE0010000;
     private const uint StockLoadingWidth = 0x80020000;
     private const uint StockIntroBranch = 0x0F842E02;
@@ -54,15 +72,14 @@ internal static class GameCameraPatch
     private const uint StockVideoMemoryBranch = 0x74178BC6;
     private const uint StockBottomEdge = 0x8B86E400;
 
-    /// <summary>Returns no patches when all options are off and the screen offers the loading screen's resolution.</summary>
+    /// <summary>Two corrections are always included when the executable is known; everything else depends on the settings.</summary>
     public static IReadOnlyList<GameMemoryPatch> ForGame(string executable)
     {
         var preferences = GameCameraPreferences.Load();
         var loadingScreen = ChooseLoadingScreen(ReadScreenModes());
-        if (!preferences.Enabled && !preferences.Widescreen && !preferences.SkipIntros && loadingScreen is null) return [];
         var data = File.ReadAllBytes(executable);
-        return [.. loadingScreen is { } mode ? CreateLoadingScreen(data, mode.Width, mode.Height) : [],
-            .. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data, preferences.Dxvk) : [],
+        return [.. CreateInputRetry(data), .. loadingScreen is { } mode ? CreateLoadingScreen(data, mode.Width, mode.Height) : [],
+            .. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data, preferences.ReplacesDirect3D) : [],
             .. preferences.SkipIntros ? CreateSkipIntros(data) : []];
     }
 
@@ -89,11 +106,11 @@ internal static class GameCameraPatch
     }
 
     /// <summary>
-    /// Lets the options menu list 32-bit resolutions of any aspect ratio up to 1920x1200, or 2560x1440 with DXVK, not only 4:3 up to 1600x1200.
-    /// At 2560x1440 the NVIDIA Direct3D 8 driver fails to compile a shader and crashes while a match loads; DXVK avoids it.
+    /// Lets the options menu list 32-bit resolutions of any aspect ratio up to 1920x1080, or 2560x1440 with DXVK or dgVoodoo2, not only 4:3 up to 1600x1200.
+    /// Above that, the Direct3D 8 drivers crash while a match loads, see <see cref="GameResolution"/>.
     /// Also corrects the button and panel frames, which are only drawn properly at 4:3.
     /// </summary>
-    public static IReadOnlyList<GameMemoryPatch> CreateWidescreen(byte[] executable, bool dxvk)
+    public static IReadOnlyList<GameMemoryPatch> CreateWidescreen(byte[] executable, bool replacesDirect3D)
     {
         if (FindValues(executable, AspectCheckPrefix, 1) is not { } aspect ||
             FindValues(executable, WidthLimitPrefix, 1) is not { } width ||
@@ -112,9 +129,9 @@ internal static class GameCameraPatch
             new(ToRva(executable, aspect), StockAspectBranch, 0x9090518B),
             // Without this jump, only the following 32-bit check accepts a mode.
             new(ToRva(executable, depth), StockColorDepthBranch, 0x909083FE),
-            // 2560x1440 or 1920x1200 in file byte order.
-            new(ToRva(executable, width), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(width)), dxvk ? 0x000A0000u : 0x80070000),
-            new(ToRva(executable, height), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(height)), dxvk ? 0xA0050000 : 0xB0040000),
+            // 2560x1440 or 1920x1080 in file byte order.
+            new(ToRva(executable, width), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(width)), replacesDirect3D ? 0x000A0000u : 0x80070000),
+            new(ToRva(executable, height), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(height)), replacesDirect3D ? 0xA0050000 : 0x38040000),
             // Always skips the video memory check, which misjudges current graphics cards and shortens the list.
             new(ToRva(executable, memory), StockVideoMemoryBranch, 0xEB178BC6),
             // The bottom edge used the thickness scaled by width (+0xE4) instead of height (+0xE8).
@@ -133,6 +150,44 @@ internal static class GameCameraPatch
             throw new InvalidDataException("The intro videos were not found in this EDMW executable." + TurnOffHint);
         // NOP and JMP have the same length as the conditional jump, so its distance stays valid.
         return [new(ToRva(executable, intro), StockIntroBranch, 0x90E92E02)];
+    }
+
+    /// <summary>
+    /// Lets the game take over mouse and keyboard again when that failed. Windows only allows it for the foreground window.
+    /// The original game tries it once when its menu opens; after a failure it marks both as suspended and ignores
+    /// them until the next window switch. An unknown executable is started unchanged.
+    /// </summary>
+    public static IReadOnlyList<GameMemoryPatch> CreateInputRetry(byte[] executable)
+    {
+        if (FindValues(executable, InputRefresh, 0) is not { } end || FindFreeCode(executable, KeyboardRetry.Length) is not { } free) return [];
+        var start = end - InputRefresh.Length;
+        var call = start + KeyboardCall;
+        var patched = executable.AsSpan(call, 8).ToArray();
+        // CALL has the same length as the two instructions it replaces.
+        patched[0] = 0xE8;
+        BinaryPrimitives.WriteInt32LittleEndian(patched.AsSpan(1), (int)(ToRva(executable, free) - ToRva(executable, call) - 5));
+        var patches = new List<GameMemoryPatch>();
+        void Add(int offset, ReadOnlySpan<byte> bytes)
+        {
+            for (var index = 0; index < bytes.Length; index += sizeof(uint))
+                patches.Add(new(ToRva(executable, offset + index), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(offset + index)),
+                    BinaryPrimitives.ReadUInt32BigEndian(bytes[index..])));
+        }
+        Add(free, KeyboardRetry);
+        Add(call, patched);
+        // The mouse is skipped only while the game is deactivated, not while the mouse is suspended. Reading it then resumes it.
+        Add(start + MouseCheck, [0x80, 0x7E, 0x6E, 0x00]);
+        return patches;
+    }
+
+    /// <summary>Finds unused zero bytes behind the code, in the last page of the first section.</summary>
+    private static int? FindFreeCode(byte[] executable, int length)
+    {
+        using var reader = new PEReader(new MemoryStream(executable, writable: false));
+        var code = reader.PEHeaders.SectionHeaders[0];
+        var start = code.PointerToRawData + (code.VirtualSize + 15 & ~15);
+        return start + length <= Math.Min(code.PointerToRawData + code.SizeOfRawData, executable.Length) &&
+            executable.AsSpan(start, length).IndexOfAnyExcept((byte)0) < 0 ? start : null;
     }
 
     /// <summary>
@@ -157,7 +212,7 @@ internal static class GameCameraPatch
             .OrderBy(mode => (long)mode.Width * mode.Height).Select(mode => ((int, int)?)mode).FirstOrDefault();
 
     /// <summary>Lists the 32-bit resolutions of the main screen, which the game uses.</summary>
-    private static HashSet<(int Width, int Height)> ReadScreenModes()
+    internal static HashSet<(int Width, int Height)> ReadScreenModes()
     {
         var modes = new HashSet<(int, int)>();
         var mode = new DisplayMode { Size = (short)Marshal.SizeOf<DisplayMode>() };
@@ -269,7 +324,7 @@ internal static class GameCameraPatch
             .. VideoMemoryPrefix, 0x74, 0x17, 0x8B, 0xC6, .. BottomEdgePrefix, 0x8B, 0x86, 0xE4, 0x00,
             .. HeightLimitPrefix, 0xB0, 0x04, 0x00, 0x00];
         displayCode.CopyTo(display, 0x340);
-        Require(Encode(CreateWidescreen(display, false)) == "0000114C:7509518B:9090518B;00001168:741B83FE:909083FE;0000115E:40060000:80070000;00001196:B0040000:B0040000;" +
+        Require(Encode(CreateWidescreen(display, false)) == "0000114C:7509518B:9090518B;00001168:741B83FE:909083FE;0000115E:40060000:80070000;00001196:B0040000:38040000;" +
             "00001176:74178BC6:EB178BC6;00001184:8B86E400:8B86E800",
             "The widescreen patches must map to their loaded addresses.");
         Require(Encode(CreateWidescreen(display, true)).Contains("0000115E:40060000:000A0000;00001196:B0040000:A0050000;", StringComparison.Ordinal),
@@ -283,6 +338,16 @@ internal static class GameCameraPatch
         loadingCode.CopyTo(loading, 0x340);
         Require(Encode(CreateLoadingScreen(loading, 800, 600)) == "0000114B:E0010000:58020000;00001150:80020000:20030000",
             "The loading screen patches must map to their loaded addresses.");
+        var input = new byte[0x600];
+        executable.CopyTo(input, 0);
+        // Room behind the code: the section is 0x400 bytes long in the file and 0x1F8 bytes are used.
+        BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(0x138 + 8), 0x1F8);
+        BinaryPrimitives.WriteInt32LittleEndian(input.AsSpan(0x138 + 16), 0x400);
+        InputRefresh.CopyTo(input, 0x340);
+        Require(Encode(CreateInputRetry(input)) == "00001200:00000000:807E6E00;00001204:00000000:750D8079;00001208:00000000:08007407;" +
+            "0000120C:00000000:518B01FF;00001210:00000000:5010598B;00001214:00000000:01FF600C;0000114A:8B01FF50:E8B10000;0000114E:0CA1C4FC:00A1C4FC;" +
+            "00001167:80790800:807E6E00", "The input patches must map to their loaded addresses.");
+        Require(CreateInputRetry(executable).Count == 0, "An unknown executable must start unchanged.");
         Require(CreateLoadingScreen(executable, 800, 600).Count == 0, "An unknown executable must start unchanged.");
         Require(ChooseLoadingScreen([(1920, 1080), (640, 480), (800, 600)]) is null && ChooseLoadingScreen([]) is null &&
             ChooseLoadingScreen([(2560, 1440), (800, 600), (320, 240), (1280, 720)]) == (800, 600),
@@ -341,9 +406,9 @@ internal static class GameCameraPatch
                     workingDirectory, ref startup, out var process))
                 return new(process);
             var error = Marshal.GetLastWin32Error();
-            throw new InvalidOperationException(error == ErrorElevationRequired
-                ? "EDMW is set to run as administrator. Start Mod Studio as administrator to use the custom camera, widescreen resolutions or Skip intros, or turn them off in Settings."
-                : "Windows could not start EDMW: " + new Win32Exception(error).Message);
+            if (error == ErrorElevationRequired)
+                throw new UnauthorizedAccessException("EDMW is set to run as administrator. Start Mod Studio as administrator to use the custom camera, widescreen resolutions or Skip intros, or turn them off in Settings.");
+            throw new InvalidOperationException("Windows could not start EDMW: " + new Win32Exception(error).Message);
         }
 
         public void Apply(IReadOnlyList<GameMemoryPatch> patches)

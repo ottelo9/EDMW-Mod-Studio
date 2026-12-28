@@ -187,7 +187,7 @@ internal static class AppUpdater
         finally { TryDelete(probe); }
     }
 
-    private static HttpClient CreateClient()
+    internal static HttpClient CreateClient()
     {
         var client = new HttpClient();
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("EDMW-Mod-Studio", CurrentVersion.ToString()));

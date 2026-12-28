@@ -44,7 +44,7 @@ The client connects to the authenticated relay for presence, rooms, and ICE sign
 
 ## Game compatibility
 
-Game integration requires a separately installed, supported 32-bit copy of Empires: Dawn of the Modern World. The editor and installer applications target x64 Windows; the game-facing generator and provider bridge are x86. The bridge validates supported game/provider identities before loading and is extracted for the game process only. It does not replace installed game executables or DLLs. The optional DXVK setting adds `d3d8.dll` and `d3d9.dll` to the game folder and never overwrites other files with these names.
+Game integration requires a separately installed, supported 32-bit copy of Empires: Dawn of the Modern World. The editor and installer applications target x64 Windows; the game-facing generator and provider bridge are x86. The bridge validates supported game/provider identities before loading and is extracted for the game process only. It does not replace installed game executables or DLLs. The optional DXVK setting adds `d3d8.dll` and `d3d9.dll` to the game folder and never overwrites other files with these names. The optional dgVoodoo2 setting does the same with `d3d8.dll` and `dgVoodoo.conf`, which it downloads from the official release.
 
 Civilization installation accepts only supported mapped fields and data. Unsupported authored changes are blocked from export. Map generation uses the game's original generator interface and templates.
 

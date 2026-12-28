@@ -13,6 +13,8 @@ EDMW Mod Studio v1.5.3 includes the following third-party components for direct 
 | OpenSSL | Native `libcrypto-3` and `libssl-3` runtime libraries | Apache 2.0; [project and license](https://github.com/openssl/openssl/blob/master/LICENSE.txt) |
 | DXVK | 3.2.1, unmodified 32-bit `d3d8.dll` and `d3d9.dll` | zlib; [project](https://github.com/doitsujin/dxvk), license below |
 
+dgVoodoo2 by Dege is not included. When its setting is turned on, Mod Studio downloads the unmodified official package from its [GitHub releases](https://github.com/dege-diosg/dgVoodoo2/releases); its [terms](http://dege.fw.hu/dgVoodoo2/ReadmeGeneral/) apply.
+
 The DataChannelDotnet package metadata identifies its source repository commit as `c4d8a94a083cd2acffe253762afcecb72c079210`. Its NuGet package provides Windows x86 and x64 native runtime binaries. The package contains the managed assembly and native binaries, but not the native source trees. The linked upstream projects provide their license texts; the package metadata is the source reference for the wrapper build.
 
 The application source in this repository does not modify these third-party components. This notice is provided with the source and Windows distribution; consult each linked license for its terms.

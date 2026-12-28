@@ -159,6 +159,11 @@ internal static class Program
             ApplicationConfiguration.Initialize();
             return AgeProgressionVerification.Run(args[1], args[2]);
         }
+        if (args.Length == 1 && args[0].Equals("--verify-dxvk-support", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine(DxvkSupport.Describe());
+            return 0;
+        }
         if (args.Length == 3 && args[0].Equals("--verify-map-lan", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -320,7 +325,10 @@ internal static class Program
         try
         {
             GameCameraPatch.Verify();
-            DxvkFiles.Verify();
+            GraphicsFiles.Verify();
+            DgVoodooPackage.Verify();
+            DxvkSupport.Verify();
+            GameResolution.Verify();
             Networking.AppUpdater.Verify();
             Generation.GameCdKey.Verify();
             Generation.GameFocus.Verify();

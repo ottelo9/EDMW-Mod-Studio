@@ -3546,7 +3546,7 @@ public sealed partial class MainForm : Form
             if (!File.Exists(executable))
                 throw new FileNotFoundException("The EDMW executable was not found.", executable);
 
-            if (IsEdmwRunning())
+            if (IsEdmwRunning() && !EndRunningEdmw())
             {
                 _status.Text = "EDMW is already running. Restart it through Mod Studio to load changed runtime effects.";
                 return;
@@ -3559,6 +3559,28 @@ public sealed partial class MainForm : Form
         {
             MedievalDialog.Show(this, exception.Message, "Could not launch EDMW", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
+    }
+
+    /// <summary>Offers to end a game that is still running, for example invisibly after a crash. Returns whether none is left.</summary>
+    private bool EndRunningEdmw()
+    {
+        const string title = "EDMW is still running";
+        if (MedievalDialog.Show(this, "EDMW is still running, possibly in the background after a crash.\n\n" +
+                "End it and start the game again? Progress that is not saved is lost.", title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            return false;
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(GameInstallationLocator.GameExecutableName)))
+            using (process)
+                try
+                {
+                    process.Kill();
+                    process.WaitForExit(5000);
+                }
+                catch (InvalidOperationException) { } // It has ended in the meantime.
+                catch (System.ComponentModel.Win32Exception) { }
+        if (!IsEdmwRunning()) return true;
+        MedievalDialog.Show(this, "EDMW could not be ended. End Empires_DMW.exe in the Task Manager, or restart Windows.", title,
+            MessageBoxButtons.OK, MessageBoxIcon.Error);
+        return false;
     }
 
     private static bool IsEdmwRunning()
@@ -3840,7 +3862,7 @@ public sealed partial class MainForm : Form
             ShowInTaskbar = false,
             MaximizeBox = false,
             MinimizeBox = false,
-            ClientSize = new Size(600, 552),
+            ClientSize = new Size(600, 524),
             BackColor = MedievalTheme.Sidebar,
             ForeColor = MedievalTheme.Text,
             Font = MedievalTheme.UiFont()
@@ -4006,8 +4028,7 @@ public sealed partial class MainForm : Form
         layout.Controls.Add(cameraRow);
         var cameraStatus = new Label { AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted };
         void UpdateCameraStatus() => cameraStatus.Text = customCamera.Checked
-            ? FormattableString.Invariant($"Zooms out {camera.Zoom / GameCameraPreferences.StockZoom:0.0} times as far as the original game.") +
-                (camera.Zoom > GameCameraPreferences.DefaultZoom ? " May cause glitches." : "")
+            ? FormattableString.Invariant($"Zooms out {camera.Zoom / GameCameraPreferences.StockZoom:0.0} times as far as the original game.")
             : "Off: the game's own camera is used.";
         void ApplyCameraPreferences()
         {
@@ -4027,85 +4048,163 @@ public sealed partial class MainForm : Form
             ApplyCameraPreferences();
         };
         layout.Controls.Add(cameraStatus);
-        var displayRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 10, 0, 0) };
-        displayRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        displayRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var widescreen = new MedievalToggleSwitch
+        using var infoTip = MedievalTheme.CreateInfoTip();
+        using var downloadCancellation = new CancellationTokenSource();
+        var downloadToken = downloadCancellation.Token;
+        dialog.FormClosing += (_, _) => downloadCancellation.Cancel();
+        var gameOptions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 10, 0, 0) };
+        gameOptions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        gameOptions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        MedievalToggleSwitch AddOption(int column, int row, string text, bool value, string info)
         {
-            Text = "Widescreen resolutions", AutoSize = true, Checked = camera.Widescreen,
-            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0)
-        };
-        StyleCheckBox(widescreen);
-        var dxvk = new MedievalToggleSwitch
-        {
-            Text = "Use DXVK (Vulkan)", AutoSize = true, Checked = camera.Dxvk,
-            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0)
-        };
-        StyleCheckBox(dxvk);
-        displayRow.Controls.Add(widescreen, 0, 0);
-        var skipIntros = new MedievalToggleSwitch
-        {
-            Text = "Skip intros", AutoSize = true, Checked = camera.SkipIntros,
-            ForeColor = MedievalTheme.Text, Margin = new Padding(0, 6, 0, 10)
-        };
-        StyleCheckBox(skipIntros);
-        pathTip.SetToolTip(skipIntros, "Starts the game without the company videos.");
-        displayRow.Controls.Add(dxvk, 1, 0);
-        layout.Controls.Add(displayRow);
+            var option = new MedievalToggleSwitch { Text = text, AutoSize = true, Checked = value, ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0) };
+            StyleCheckBox(option);
+            var symbolFont = new Font("Segoe MDL2 Assets", 11f);
+            var symbol = new Label
+            {
+                Text = "\uE946", AutoSize = true, ForeColor = MedievalTheme.Gold, Cursor = Cursors.Help, Margin = new Padding(8, 12, 0, 0),
+                Font = symbolFont, AccessibleName = "About " + text, AccessibleDescription = info
+            };
+            symbol.Disposed += (_, _) => symbolFont.Dispose();
+            infoTip.SetToolTip(symbol, info);
+            var group = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty, BackColor = Color.Transparent };
+            if (column == 1) group.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            group.Controls.Add(option);
+            group.Controls.Add(symbol);
+            gameOptions.Controls.Add(group, column, row);
+            return option;
+        }
+        var widescreen = AddOption(0, 0, "Widescreen resolutions", camera.Widescreen,
+            "Adds widescreen resolutions such as 1920x1080 to the game under Options > Video.\n" +
+            "The original game only offers 4:3 up to 1600x1200.\n\n" +
+            "Without DXVK or dgVoodoo2, the limit is 1920x1080, because larger resolutions\n" +
+            "crashed while a match was loading. With one of them, the limit is 2560x1440.");
+        var skipIntros = AddOption(1, 0, "Skip intros", camera.SkipIntros, "Starts the game without the company videos.");
+        var dxvk = AddOption(0, 1, "Use DXVK (Vulkan)", camera.Dxvk,
+            "Translates the game's old Direct3D 8 graphics to Vulkan. It is included in Mod Studio.\n\n" +
+            "Helps with: resolutions above 1920x1080 and crashes in the graphics driver.\n" +
+            "Needs: a newer graphics card and driver with Vulkan 1.3.\n\n" +
+            "The first choice on a current PC. On older graphics cards, use dgVoodoo2 instead.\n" +
+            "Only one of the two can be on. It stays active when the game is started without Mod Studio.");
+        var dgVoodoo = AddOption(1, 1, "Use dgVoodoo2", camera.DgVoodoo,
+            "Translates the game's old Direct3D 8 graphics to Direct3D 11 or 12.\n" +
+            "It is downloaded once from its official GitHub page and shows the game in a\n" +
+            "borderless window that fills the screen.\n\n" +
+            "Helps with: laptops where the game stutters on the Intel graphics and ignores the\n" +
+            "NVIDIA card, and PCs whose graphics card does not support DXVK.\n\n" +
+            "Difference to DXVK: it does not need Vulkan and also works on older graphics cards.\n" +
+            "Only one of the two can be on. It stays active when the game is started without Mod Studio.");
         var displayStatus = new Label
         {
             AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted
         };
-        void UpdateDisplayStatus() => displayStatus.Text = (widescreen.Checked, dxvk.Checked) switch
+        gameOptions.Controls.Add(displayStatus, 0, 2);
+        gameOptions.SetColumnSpan(displayStatus, 2);
+        using var displayFont = MedievalTheme.UiFont();
+        using var displayWarningFont = MedievalTheme.UiFont(style: FontStyle.Bold);
+        // The row only takes up space while there is something to report.
+        void ShowDisplayStatus(string text, bool warning = false)
         {
-            (true, true) => "Up to 2560x1440. Set it in the game under Options > Video.",
-            (true, false) => "Up to 1920x1200, or 2560x1440 with DXVK. Set it in Options > Video.",
-            (false, true) => "DXVK is placed in the game folder and also used without Mod Studio.",
-            _ => "Off: the game's own resolutions and Direct3D 8 are used."
-        };
-        UpdateDisplayStatus();
-        widescreen.CheckedChanged += (_, _) =>
+            displayStatus.Font = warning ? displayWarningFont : displayFont;
+            displayStatus.ForeColor = warning ? MedievalTheme.Error : MedievalTheme.TextMuted;
+            displayStatus.Text = text;
+            displayStatus.Visible = text.Length > 0;
+        }
+        void UpdateDisplayStatus()
         {
-            camera.Widescreen = widescreen.Checked;
+            var unsupported = dxvk.Checked && !DxvkSupport.IsSupported;
+            ShowDisplayStatus(unsupported ? "This PC does not support DXVK. The game starts without it. Try dgVoodoo2." : "", unsupported);
+        }
+        void SaveOption()
+        {
             UpdateDisplayStatus();
             try { camera.Save(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { displayStatus.Text = "The setting could not be saved."; }
-        };
-        skipIntros.CheckedChanged += (_, _) =>
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { ShowDisplayStatus("The setting could not be saved.", true); }
+        }
+        var updatingGraphics = false;
+        void ShowGraphics()
         {
-            camera.SkipIntros = skipIntros.Checked;
-            try { camera.Save(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { displayStatus.Text = "The setting could not be saved."; }
-        };
-        dxvk.CheckedChanged += (_, _) =>
+            updatingGraphics = true;
+            dxvk.Checked = camera.Dxvk;
+            dgVoodoo.Checked = camera.DgVoodoo;
+            updatingGraphics = false;
+            UpdateDisplayStatus();
+        }
+        void ApplyGraphics(bool useDxvk, bool useDgVoodoo)
         {
-            if (camera.Dxvk == dxvk.Checked) return;
-            camera.Dxvk = dxvk.Checked;
+            var previous = (camera.Dxvk, camera.DgVoodoo);
+            (camera.Dxvk, camera.DgVoodoo) = (useDxvk, useDgVoodoo);
             try
             {
-                DxvkFiles.Apply(camera, FindGamePath());
+                GraphicsFiles.Apply(camera, FindGamePath());
                 camera.Save();
             }
             catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException)
             {
-                // Setting the preference first keeps the event raised by the switch from applying it again.
-                camera.Dxvk = !camera.Dxvk;
-                dxvk.Checked = camera.Dxvk;
-                MedievalDialog.Show(dialog, error.Message, "Could not change DXVK", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                (camera.Dxvk, camera.DgVoodoo) = previous;
+                MedievalDialog.Show(dialog, error.Message, "Could not change the graphics", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
-            UpdateDisplayStatus();
+            ShowGraphics();
+        }
+        async Task<bool> DownloadDgVoodooAsync()
+        {
+            if (DgVoodooPackage.IsDownloaded) return true;
+            if (MedievalDialog.Show(dialog, $"Download {DgVoodooPackage.Description} from its official GitHub page?\n\n" +
+                    "It is a free program by Dege and not part of Mod Studio. The download is checked before it is used.",
+                    "Use dgVoodoo2", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return false;
+            gameOptions.Enabled = false;
+            try
+            {
+                ShowDisplayStatus("Downloading dgVoodoo2...");
+                await DgVoodooPackage.DownloadAsync(new Progress<int>(percent =>
+                {
+                    if (!dialog.IsDisposed && !gameOptions.Enabled) ShowDisplayStatus($"Downloading dgVoodoo2... {percent} %");
+                }), downloadToken);
+                return true;
+            }
+            catch (Exception error) when (error is HttpRequestException or IOException or InvalidDataException or UnauthorizedAccessException or OperationCanceledException)
+            {
+                if (!downloadToken.IsCancellationRequested)
+                    MedievalDialog.Show(dialog, "dgVoodoo2 could not be downloaded.\n\n" + error.Message, "Use dgVoodoo2", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+            finally { if (!dialog.IsDisposed) gameOptions.Enabled = true; }
+        }
+        UpdateDisplayStatus();
+        widescreen.CheckedChanged += (_, _) =>
+        {
+            camera.Widescreen = widescreen.Checked;
+            SaveOption();
         };
-        layout.Controls.Add(displayStatus);
-        layout.Controls.Add(skipIntros);
-        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 4, 0, 0) };
+        skipIntros.CheckedChanged += (_, _) =>
+        {
+            camera.SkipIntros = skipIntros.Checked;
+            SaveOption();
+        };
+        dxvk.CheckedChanged += (_, _) =>
+        {
+            if (!updatingGraphics) ApplyGraphics(dxvk.Checked, !dxvk.Checked && camera.DgVoodoo);
+        };
+        dgVoodoo.CheckedChanged += async (_, _) =>
+        {
+            if (updatingGraphics) return;
+            var ready = !dgVoodoo.Checked || await DownloadDgVoodooAsync();
+            // The dialog can be closed during the download.
+            if (downloadToken.IsCancellationRequested || dialog.IsDisposed) return;
+            if (ready) ApplyGraphics(!dgVoodoo.Checked && camera.Dxvk, dgVoodoo.Checked);
+            else ShowGraphics();
+        };
+        layout.Controls.Add(gameOptions);
+        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 3, Margin = new Padding(0, 12, 0, 0) };
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        var done = new Button { Text = "Done", AutoSize = false, Size = new Size(86, 30), Margin = Padding.Empty, DialogResult = DialogResult.OK };
+        var done = new DashboardPlaqueButton
+        {
+            Glyph = "\uE8FB", AccessibleName = "Done", AutoSize = false, Size = new Size(54, 34), Margin = Padding.Empty, DialogResult = DialogResult.OK
+        };
+        pathTip.SetToolTip(done, "Done");
         var geographyCredits = new Button { Text = "Geography credits", AutoSize = false, Size = new Size(180, 30), Margin = Padding.Empty };
-        MedievalTheme.StyleSecondaryButton(done);
-        done.FlatAppearance.BorderColor = MedievalTheme.GoldBright;
-        done.FlatAppearance.BorderSize = 2;
         MedievalTheme.StyleSecondaryButton(geographyCredits);
         geographyCredits.Click += (_, _) => ShowStateGeographyDetails(dialog);
         var removeCdKey = new Button { Text = "Remove CD key", AutoSize = false, Size = new Size(150, 30), Margin = new Padding(10, 0, 0, 0) };

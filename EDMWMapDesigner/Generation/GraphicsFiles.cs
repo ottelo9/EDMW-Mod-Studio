@@ -3,28 +3,34 @@ using System.Security.Cryptography;
 namespace EDMWMapDesigner.Generation;
 
 /// <summary>
-/// Places the bundled DXVK libraries in the game folder, or removes them again. The game loads them
+/// Places the bundled DXVK or the downloaded dgVoodoo2 in the game folder, or removes them again. The game loads them
 /// instead of the Direct3D 8 of Windows. Only files that Mod Studio placed and that are unchanged are replaced or deleted.
 /// </summary>
-internal static class DxvkFiles
+internal static class GraphicsFiles
 {
     private const string ResourcePrefix = "EDMWMapDesigner.Native.DXVK.";
-    private static readonly string[] Names = ["d3d8.dll", "d3d9.dll"];
+    private static readonly string[] DxvkNames = ["d3d8.dll", "d3d9.dll"];
 
-    /// <summary>Makes the game folder match the preference and saves what was placed there.</summary>
+    /// <summary>
+    /// Makes the game folder match the preference and saves what was placed there. When the graphics card does not
+    /// support DXVK, the files are removed and the game uses the Direct3D 8 of Windows.
+    /// </summary>
     public static void Apply(GameCameraPreferences preferences, string? gamePath)
     {
-        if (!preferences.Dxvk && preferences.DxvkPlaced.Count == 0) return;
-        if (preferences.Dxvk && !File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), "vulkan-1.dll")))
-            throw new InvalidOperationException("DXVK needs a graphics driver with 32-bit Vulkan support. Update the driver or turn off DXVK in Settings.");
-        try { Synchronize(preferences.Dxvk ? gamePath : null, preferences.DxvkPlaced, Names.ToDictionary(name => name, ReadResource), preferences.Save); }
+        if (!preferences.ReplacesDirect3D && preferences.Placed.Count == 0) return;
+        Dictionary<string, byte[]> files = [];
+        if (preferences.DgVoodoo)
+            files = DgVoodooPackage.CreateFiles() ??
+                throw new InvalidOperationException("The downloaded dgVoodoo2 files are missing. Turn dgVoodoo2 off and on again in Settings to download them.");
+        else if (preferences.UsesDxvk) files = DxvkNames.ToDictionary(name => name, ReadResource);
+        try { Synchronize(files.Count > 0 ? gamePath : null, preferences.Placed, files, preferences.Save); }
         catch (UnauthorizedAccessException error)
         {
-            throw new InvalidOperationException("The DXVK files in the game folder could not be changed. Close the game, or start Mod Studio as administrator.", error);
+            throw new InvalidOperationException("The graphics files in the game folder could not be changed. Close the game, or start Mod Studio as administrator.", error);
         }
         catch (IOException error)
         {
-            throw new InvalidOperationException("The DXVK files in the game folder could not be changed. Close the game and try again.", error);
+            throw new InvalidOperationException("The graphics files in the game folder could not be changed. Close the game and try again.", error);
         }
     }
 
@@ -42,7 +48,7 @@ internal static class DxvkFiles
             if (current == Hash(content)) continue;
             if (current is not null && current != placed.GetValueOrDefault(path))
                 throw new InvalidOperationException($"The game folder already contains another {Path.GetFileName(path)}. " +
-                    "Remove it first, or turn off DXVK in Settings.");
+                    "Remove it first, or turn off DXVK and dgVoodoo2 in Settings.");
             missing.Add(path);
         }
         foreach (var path in placed.Keys.Where(path => !wanted.ContainsKey(path)).ToArray())
@@ -67,7 +73,7 @@ internal static class DxvkFiles
 
     private static byte[] ReadResource(string name)
     {
-        using var source = typeof(DxvkFiles).Assembly.GetManifestResourceStream(ResourcePrefix + name)
+        using var source = typeof(GraphicsFiles).Assembly.GetManifestResourceStream(ResourcePrefix + name)
             ?? throw new InvalidOperationException("DXVK was not bundled in this build.");
         using var content = new MemoryStream();
         source.CopyTo(content);
@@ -85,7 +91,7 @@ internal static class DxvkFiles
 
     internal static void Verify()
     {
-        foreach (var name in Names)
+        foreach (var name in DxvkNames)
         {
             var library = ReadResource(name);
             var header = library.Length > 0x40 ? BitConverter.ToInt32(library, 0x3C) : 0;
@@ -113,6 +119,13 @@ internal static class DxvkFiles
             File.WriteAllBytes(Path.Combine(second, "d3d9.dll"), [9]);
             Run(null, newer);
             Require(Read(second, "d3d8.dll") is null && Read(second, "d3d9.dll") is [9] && placed.Count == 0, "A changed file must be kept.");
+            // Changing between DXVK and dgVoodoo2 leaves nothing of the other one behind.
+            Run(first, files);
+            Run(first, new() { ["d3d8.dll"] = [5], ["dgVoodoo.conf"] = [6] });
+            Require(Read(first, "d3d8.dll") is [5] && Read(first, "dgVoodoo.conf") is [6] && Read(first, "d3d9.dll") is null && placed.Count == 2,
+                "dgVoodoo2 did not replace DXVK.");
+            Run(null, []);
+            Require(Directory.GetFiles(first).Length == 0 && placed.Count == 0, "dgVoodoo2 was not removed.");
             var refused = false;
             try { Run(second, newer); }
             catch (InvalidOperationException) { refused = true; }

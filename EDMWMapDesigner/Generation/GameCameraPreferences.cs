@@ -7,8 +7,9 @@ namespace EDMWMapDesigner.Generation;
 internal sealed class GameCameraPreferences
 {
     public const int MinimumZoom = 11;
-    public const int MaximumZoom = 45;
-    public const int DefaultZoom = 30;
+    // Water disappears when the camera is further away; seen at 35 and 45, but not at 30.
+    public const int MaximumZoom = 30;
+    public const int DefaultZoom = MaximumZoom;
     public const float StockZoom = 10.54f;
     private const float StockView = 26.29f;
     private const float DefaultView = 50;
@@ -17,21 +18,28 @@ internal sealed class GameCameraPreferences
     /// <summary>Largest camera distance; the unmodified game uses about 10.5.</summary>
     public int Zoom { get; set; } = DefaultZoom;
     /// <summary>
-    /// Rear clipping distance, derived from the zoom: a line through the original values and the tested pair 30 and 50,
-    /// then in proportion. At 16:9 and the flattest camera angle, the top of the screen needs 1.54 times the zoom.
+    /// Rear clipping distance, derived from the zoom: a line through the original values and the tested pair 30 and 50.
+    /// At 16:9 and the flattest camera angle, the top of the screen needs 1.54 times the zoom.
     /// </summary>
     [JsonIgnore]
-    public float View => MathF.Round(Math.Max(
-        StockView + (Zoom - StockZoom) * (DefaultView - StockView) / (DefaultZoom - StockZoom),
-        Zoom * DefaultView / DefaultZoom), 1);
+    public float View => MathF.Round(StockView + (Zoom - StockZoom) * (DefaultView - StockView) / (DefaultZoom - StockZoom), 1);
     /// <summary>Lists resolutions other than 4:3 in the game's video options.</summary>
     public bool Widescreen { get; set; }
     /// <summary>Starts the game without the company videos.</summary>
     public bool SkipIntros { get; set; }
-    /// <summary>Runs the game through the bundled DXVK, see <see cref="DxvkFiles"/>.</summary>
+    /// <summary>Runs the game through the bundled DXVK, see <see cref="GraphicsFiles"/>.</summary>
     public bool Dxvk { get; set; }
-    /// <summary>Full path and SHA-256 of the DXVK files that Mod Studio placed.</summary>
-    public Dictionary<string, string> DxvkPlaced { get; set; } = [];
+    /// <summary>DXVK is wanted and works on this PC.</summary>
+    [JsonIgnore]
+    public bool UsesDxvk => Dxvk && DxvkSupport.IsSupported;
+    /// <summary>Runs the game through the downloaded dgVoodoo2, see <see cref="DgVoodooPackage"/>. Excludes DXVK.</summary>
+    public bool DgVoodoo { get; set; }
+    /// <summary>The game does not use the Direct3D 8 driver, which crashes at large resolutions.</summary>
+    [JsonIgnore]
+    public bool ReplacesDirect3D => DgVoodoo || UsesDxvk;
+    /// <summary>Full path and SHA-256 of the DXVK or dgVoodoo2 files that Mod Studio placed.</summary>
+    [JsonPropertyName("DxvkPlaced")]
+    public Dictionary<string, string> Placed { get; set; } = [];
 
     public static GameCameraPreferences Load()
     {
@@ -41,7 +49,8 @@ internal sealed class GameCameraPreferences
             var data = File.ReadAllText(PreferencePath);
             if (data.Length > 4096) return new();
             var settings = JsonSerializer.Deserialize<GameCameraPreferences>(data) ?? new();
-            settings.DxvkPlaced ??= [];
+            settings.Placed ??= [];
+            if (settings.DgVoodoo) settings.Dxvk = false;
             settings.Zoom = Math.Clamp(settings.Zoom, MinimumZoom, MaximumZoom);
             return settings;
         }

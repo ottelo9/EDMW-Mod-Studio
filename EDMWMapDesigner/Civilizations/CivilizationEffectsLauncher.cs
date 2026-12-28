@@ -11,15 +11,22 @@ internal static class CivilizationEffectsLauncher
         {
             var executable = Path.Combine(gamePath, "Empires_DMW.exe");
             var configuration = CivilizationRuntimeConfiguration.Decode(rules);
-            Generation.DxvkFiles.Apply(Generation.GameCameraPreferences.Load(), gamePath);
+            var preferences = Generation.GameCameraPreferences.Load();
+            Generation.GraphicsFiles.Apply(preferences, gamePath);
+            Generation.GameResolution.Apply(preferences);
             var camera = Generation.GameCameraPatch.ForGame(executable);
             if (configuration.Count == 0)
             {
-                if (camera.Count > 0)
+                try
                 {
-                    Generation.GameCameraPatch.Launch(executable, gamePath, camera);
-                    return;
+                    if (camera.Count > 0)
+                    {
+                        Generation.GameCameraPatch.Launch(executable, gamePath, camera);
+                        return;
+                    }
                 }
+                // Without chosen options, a game that needs administrator rights still starts, only without the corrections.
+                catch (UnauthorizedAccessException) when (!preferences.Enabled && !preferences.Widescreen && !preferences.SkipIntros) { }
                 using var game = Process.Start(new ProcessStartInfo(executable) { WorkingDirectory = gamePath, UseShellExecute = true })
                     ?? throw new InvalidOperationException("Windows did not start EDMW.");
                 return;

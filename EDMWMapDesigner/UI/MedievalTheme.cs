@@ -23,6 +23,7 @@ internal static class MedievalTheme
     public static readonly Color TextMuted = Color.FromArgb(194, 164, 116);
     public static readonly Color TextSecondary = Color.FromArgb(169, 157, 139);
     public static readonly Color Warning = Color.FromArgb(231, 177, 91);
+    public static readonly Color Error = Color.FromArgb(255, 92, 76);
     public static readonly Color Success = Color.FromArgb(144, 181, 116);
 
     /// <summary>Windows display scaling: 1.5 at 150 %. Fonts in points follow it by themselves, sizes in pixels do not.</summary>
@@ -108,6 +109,27 @@ internal static class MedievalTheme
     }
 
     public static Control FrameInput(Control control) => new MedievalInputFrame(control);
+
+    /// <summary>A tooltip in the colors of the program that stays open long enough to read an explanation.</summary>
+    public static ToolTip CreateInfoTip()
+    {
+        const TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.NoPrefix;
+        var tip = new ToolTip { OwnerDraw = true, AutoPopDelay = 32000, InitialDelay = 150, ReshowDelay = 100 };
+        var font = UiFont();
+        tip.Disposed += (_, _) => font.Dispose();
+        tip.Popup += (_, e) =>
+        {
+            var text = TextRenderer.MeasureText(tip.GetToolTip(e.AssociatedControl), font, Size.Empty, flags);
+            e.ToolTipSize = new Size(text.Width + 2 * Scaled(10), text.Height + 2 * Scaled(8));
+        };
+        tip.Draw += (_, e) =>
+        {
+            using (var background = new SolidBrush(SurfaceRaised)) e.Graphics.FillRectangle(background, e.Bounds);
+            using (var border = new Pen(Gold)) e.Graphics.DrawRectangle(border, e.Bounds.X, e.Bounds.Y, e.Bounds.Width - 1, e.Bounds.Height - 1);
+            TextRenderer.DrawText(e.Graphics, e.ToolTipText, font, Rectangle.Inflate(e.Bounds, -Scaled(10), -Scaled(8)), Text, flags);
+        };
+        return tip;
+    }
 
     public static void StyleSecondaryButton(Button button)
     {
@@ -322,7 +344,7 @@ internal sealed class DashboardPlaqueButton : Button
     private bool _hovered;
     private bool _pressed;
 
-    /// <summary>Optional symbol from the Segoe MDL2 Assets font, shown above the text.</summary>
+    /// <summary>Optional symbol from the Segoe MDL2 Assets font, shown above the text, or alone when there is no text.</summary>
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public string? Glyph { get; init; }
 
@@ -376,7 +398,8 @@ internal sealed class DashboardPlaqueButton : Button
         var textBounds = Rectangle.Inflate(inner, -5, -1);
         if (Glyph is not null)
         {
-            var glyphBounds = Rectangle.FromLTRB(textBounds.Left, textBounds.Top + textBounds.Height / 10, textBounds.Right, textBounds.Top + textBounds.Height * 65 / 100);
+            var glyphBounds = Text.Length == 0 ? textBounds
+                : Rectangle.FromLTRB(textBounds.Left, textBounds.Top + textBounds.Height / 10, textBounds.Right, textBounds.Top + textBounds.Height * 65 / 100);
             textBounds = Rectangle.FromLTRB(textBounds.Left, glyphBounds.Bottom, textBounds.Right, textBounds.Bottom - textBounds.Height / 12);
             using var glyphFont = new Font("Segoe MDL2 Assets", Math.Max(8, Math.Min(glyphBounds.Height, glyphBounds.Width) * 0.8f), GraphicsUnit.Pixel);
             TextRenderer.DrawText(e.Graphics, Glyph, glyphFont, glyphBounds, _hovered ? MedievalTheme.GoldBright : MedievalTheme.Gold,
@@ -1787,8 +1810,8 @@ internal sealed class MedievalToggleSwitch : CheckBox
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         using var background = new SolidBrush(MedievalTheme.Input);
-        using var active = new SolidBrush(Checked ? MedievalTheme.Gold : MedievalTheme.SurfaceRaised);
-        using var border = new Pen(_hovered || Focused ? MedievalTheme.GoldBright : MedievalTheme.BorderStrong);
+        using var active = new SolidBrush(!Enabled ? MedievalTheme.Border : Checked ? MedievalTheme.Gold : MedievalTheme.SurfaceRaised);
+        using var border = new Pen(!Enabled ? MedievalTheme.Border : _hovered || Focused ? MedievalTheme.GoldBright : MedievalTheme.BorderStrong);
         e.Graphics.FillRectangle(background, track);
         var half = track.Width / 2;
         var selected = Checked
@@ -1802,10 +1825,10 @@ internal sealed class MedievalToggleSwitch : CheckBox
         var onBounds = new Rectangle(track.Left + half, track.Top, track.Width - half, track.Height);
         using var statusFont = MedievalTheme.UiFont(7.5f, FontStyle.Bold);
         TextRenderer.DrawText(e.Graphics, "OFF", statusFont, offBounds,
-            !Checked ? MedievalTheme.Text : MedievalTheme.TextMuted,
+            !Checked && Enabled ? MedievalTheme.Text : MedievalTheme.TextMuted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         TextRenderer.DrawText(e.Graphics, "ON", statusFont, onBounds,
-            Checked ? Color.FromArgb(28, 20, 10) : MedievalTheme.TextMuted,
+            Checked && Enabled ? Color.FromArgb(28, 20, 10) : MedievalTheme.TextMuted,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
 
         if (Focused)
