@@ -3553,6 +3553,7 @@ public sealed partial class MainForm : Form
             }
             CivilizationEffectsLauncher.Launch(gamePath);
             _ = GameFocus.WatchAsync();
+            _ = GameTimingLog.WatchAsync();
             _status.Text = "EDMW launched.";
         }
         catch (Exception exception)
@@ -3862,7 +3863,7 @@ public sealed partial class MainForm : Form
             ShowInTaskbar = false,
             MaximizeBox = false,
             MinimizeBox = false,
-            ClientSize = new Size(600, 524),
+            ClientSize = new Size(600, 560),
             BackColor = MedievalTheme.Sidebar,
             ForeColor = MedievalTheme.Text,
             Font = MedievalTheme.UiFont()
@@ -4094,11 +4095,18 @@ public sealed partial class MainForm : Form
             "NVIDIA card, and PCs whose graphics card does not support DXVK.\n\n" +
             "Difference to DXVK: it does not need Vulkan and also works on older graphics cards.\n" +
             "Only one of the two can be on. It stays active when the game is started without Mod Studio.");
+        var timingLog = AddOption(0, 2, "DebugLog", camera.TimingLog,
+            "Records once per second why a multiplayer match lags: how long each PC needs for the\n" +
+            "simulation, how late it answers the host, and how much processor time the game uses.\n" +
+            "It only reads and does not change the game.\n\n" +
+            "The host records all players, everyone else only their own PC. Turn it on before starting\n" +
+            "the game from Mod Studio, and keep Mod Studio open during the match.\n\n" +
+            "The files are named match-timing and stored in the folder " + GameTimingLog.FolderName + " inside the game folder.");
         var displayStatus = new Label
         {
             AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted
         };
-        gameOptions.Controls.Add(displayStatus, 0, 2);
+        gameOptions.Controls.Add(displayStatus, 0, 3);
         gameOptions.SetColumnSpan(displayStatus, 2);
         using var displayFont = MedievalTheme.UiFont();
         using var displayWarningFont = MedievalTheme.UiFont(style: FontStyle.Bold);
@@ -4179,6 +4187,11 @@ public sealed partial class MainForm : Form
         skipIntros.CheckedChanged += (_, _) =>
         {
             camera.SkipIntros = skipIntros.Checked;
+            SaveOption();
+        };
+        timingLog.CheckedChanged += (_, _) =>
+        {
+            camera.TimingLog = timingLog.Checked;
             SaveOption();
         };
         dxvk.CheckedChanged += (_, _) =>

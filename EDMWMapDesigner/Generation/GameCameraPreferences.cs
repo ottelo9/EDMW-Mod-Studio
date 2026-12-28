@@ -27,6 +27,8 @@ internal sealed class GameCameraPreferences
     public bool Widescreen { get; set; }
     /// <summary>Starts the game without the company videos.</summary>
     public bool SkipIntros { get; set; }
+    /// <summary>Records why a match lags, see <see cref="GameTimingLog"/>.</summary>
+    public bool TimingLog { get; set; }
     /// <summary>Runs the game through the bundled DXVK, see <see cref="GraphicsFiles"/>.</summary>
     public bool Dxvk { get; set; }
     /// <summary>DXVK is wanted and works on this PC.</summary>
