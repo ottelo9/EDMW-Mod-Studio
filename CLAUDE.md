@@ -26,7 +26,7 @@ Fork of [jfh24/EDMW-Mod-Studio](https://github.com/jfh24/EDMW-Mod-Studio) by Jos
 - `"EDMW Mod Studio.exe" --self-test` checks the core features. It needs the real native binaries; placeholders fail with "The embedded generator is not a valid Windows DLL".
 - `Program.cs` lists more `--verify-...` checks. The settings dialog size and controls are asserted in `UI/LanExportIntegrationVerification.cs`; update it with the dialog.
 - `--verify-unit-effects` fails while serializing `Outputs.Stat`, also in version 1.4.1. The cause has not been investigated.
-- For a release, set `<Version>` in all three `.csproj` files and the version in `THIRD-PARTY-NOTICES.md`.
+- For a release, set `<Version>` in all three `.csproj` files and the version in `THIRD-PARTY-NOTICES.md`. The assembly and file version follow from `<Version>`; do not set them separately. The update check compares the assembly version, and 1.6.2 was first built with an old one.
 
 ## WinForms pitfalls
 
