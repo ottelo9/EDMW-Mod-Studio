@@ -100,7 +100,7 @@ Read from the disassembly. The user confirmed that the game starts in a window w
 - `Use Direct Input To Update Mouse` (`0x99EAB0`) must be 0 for this. With 1, the game moves the pointer itself and always back into the picture. dgVoodoo2 needs `CaptureMouse = false`.
 - Dragging the title bar with a simulated mouse was measured with DXVK and dgVoodoo2 at 1024x768.
 - The window has a border that can be dragged, but the game only stretches its picture then (reported by the user: the window became half as high when they wanted to move it). `GameWindow.KeepSize` removes the entries for size and maximize from the window menu, which locks the borders, and the maximize button, without which Windows does not dock the window at the edges of the screen. The border style itself stays, because `GEWindow::Resize` calculates with the fixed style `0xCF0000`.
-- F10 opens the window menu of Windows in window mode, and the game stands still until Esc is pressed. Seen once with a simulated key, not corrected yet.
+- F10 opens the window menu of Windows in window mode, and the game stands still until Esc is pressed. Seen once with a simulated key. The user wants to keep this as a pause (2026-12-29), so do not correct it. In multiplayer, the other players would probably have to wait.
 - The added code lies behind `KeyboardRetry` in the free space at `0x7E2E80`. The native launchers read `EDMW_STUDIO_PATCHES`, see **Mod file** below for its length.
 - With dgVoodoo2, `dgVoodoo.conf` gets `FullScreenMode = false` and `AppControlledScreenMode = true`. DXVK needs nothing.
 
