@@ -217,7 +217,18 @@ The additional units and the improved computer player are a separate mod. Its co
 - A damaged file, another executable or overlapping changes stop the start with a message, because a game without the changes would be out of sync with the others. Mod Studio does not check whether all players have the same mod.
 - With a mod there can be several hundred patches. `native/Common/LaunchPatches.h` therefore reads up to 32767 characters, and `GameMod` allows 1100 patches; launchers built before this change reject the longer list.
 - `GameMod.MapTypeOffset` is part of the maps and stays in Mod Studio: without a mod it has no effect.
-- Mod Studio has no selection of mods yet. The user asked for it on 2026-12-28.
+- `modVersion` and `description` are optional texts for the list of mods.
+
+### Choosing mods
+
+`Generation/ModLibrary.cs` and `UI/ModsDialog.cs` (**Mods** on the start screen), approved by the user on 2026-12-29:
+
+- Each mod gets its own copy of the game folder, beside the original, or in `%LOCALAPPDATA%\EDMW Mod Studio\Mods` when that place is write-protected. Choosing a mod only changes the selected game folder, so all launch paths follow. The original is never changed.
+- The list and the original folder are in `%LOCALAPPDATA%\EDMW Map Designer\mods.json`. A selected folder that already contains a mod is added by itself, and is never deleted. Only copies with the marker `.edmw-mod-studio-copy` are, through the recycle bin.
+- Civilization edits change the same tables as a mod, and their backups belong to one folder. A copy is therefore refused while such edits are installed in the original. Saved games, logs and the placed graphics files are not copied.
+- From a ZIP, only `Data/` is unpacked (also from a folder inside the ZIP, as in a download from GitHub). Programs and paths outside the folder are refused.
+- The check number covers `edmw-mod.json`, `Data\db` without tables for menus and sounds, and `Data\units`. The online start sends it with `LaunchClient` and `GameReady`: a player with another mod is asked before the start, and the host sees a warning. Older versions of Mod Studio send nothing.
+- `--verify-mods <folder>` checks the window; with `<zip> <game> <existing copy>` behind it, it adds a real mod in that folder and compares the numbers. Tried on 2026-12-29: choosing the original and a mod in the window, starting the game from Mod Studio each time, and a match with the mod, whose changes were all in the memory of the game. Not tried yet: the comparison between two PCs, and a mod with online play or runtime effects.
 
 ## Input focus at game start
 

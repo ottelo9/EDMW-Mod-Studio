@@ -18,13 +18,16 @@ internal static class GameMod
     /// </summary>
     public const int MapTypeOffset = 100;
     private const int FormatVersion = 1;
-    private const int MaximumFileSize = 1024 * 1024;
+    internal const int MaximumFileSize = 1024 * 1024;
     // The native launchers read a list of limited length; see LaunchPatches.h. Mod Studio needs some of it itself.
     private const int MaximumPatches = 1100;
 
     // File offset and address relative to the image are the same in the supported executable.
     private sealed record Change(string? Offset, string? Bytes);
-    private sealed record Definition(int Version, string? Name, string? Executable, Change[]? Patches);
+    private sealed record Definition(int Version, string? Name, string? Executable, Change[]? Patches, string? ModVersion = null, string? Description = null);
+
+    /// <summary>What the mod says about itself. Version and description are optional.</summary>
+    internal sealed record Info(string Name, string Version, string Description);
 
     private static string FileOf(string gameFolder) => Path.Combine(gameFolder, "Data", "edmw-mod.json");
 
@@ -40,17 +43,40 @@ internal static class GameMod
         return Read(File.ReadAllText(file.FullName), executable);
     }
 
-    private static IReadOnlyList<GameMemoryPatch> Read(string text, byte[] executable)
+    public static Info ReadInfo(string gameFolder)
+    {
+        var file = new FileInfo(FileOf(gameFolder));
+        if (file.Length > MaximumFileSize) throw new InvalidDataException("The file of the installed mod is too large.");
+        return InfoOf(Parse(File.ReadAllText(file.FullName)));
+    }
+
+    /// <summary>Checks that the mod can be used with this executable.</summary>
+    public static Info Check(string text, byte[] executable)
+    {
+        Read(text, executable);
+        return InfoOf(Parse(text));
+    }
+
+    private static Info InfoOf(Definition mod) =>
+        new(ModLibrary.Clean(mod.Name, 64), ModLibrary.Clean(mod.ModVersion, 24), ModLibrary.Clean(mod.Description, 400));
+
+    private static Definition Parse(string text)
     {
         Definition? mod;
         try { mod = JsonSerializer.Deserialize<Definition>(text, new JsonSerializerOptions(JsonSerializerDefaults.Web)); }
         catch (JsonException exception) { throw new InvalidDataException("The file of the installed mod is damaged.", exception); }
         if (mod?.Patches is null || string.IsNullOrWhiteSpace(mod.Name)) throw new InvalidDataException("The file of the installed mod is damaged.");
+        return mod;
+    }
+
+    private static IReadOnlyList<GameMemoryPatch> Read(string text, byte[] executable)
+    {
+        var mod = Parse(text);
         if (mod.Version != FormatVersion) throw new InvalidDataException($"The mod \"{mod.Name}\" needs another version of Mod Studio.");
         if (!string.Equals(mod.Executable, Convert.ToHexString(SHA256.HashData(executable)), StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"The mod \"{mod.Name}\" does not support this EDMW executable.");
         var patches = new SortedDictionary<int, GameMemoryPatch>();
-        foreach (var change in mod.Patches)
+        foreach (var change in mod.Patches!)
         {
             byte[] bytes;
             try { bytes = Convert.FromHexString(change?.Bytes ?? ""); }

@@ -117,7 +117,7 @@ public sealed class CivilizationEditorView : UserControl
             new ToolStripSeparator(), unmappedFields
         ]));
         toolbar.Controls.Add(MakeActionMenu("Game", [
-            MakeAction("Reload current values", LoadGameCatalog), new ToolStripSeparator(),
+            MakeAction("Reload current values", () => LoadGameCatalog()), new ToolStripSeparator(),
             MakeAction("Install locally…", InstallLocally),
             MakeAction("Manage installed mods…", ManageInstalledMods),
             new ToolStripSeparator(),
@@ -221,10 +221,11 @@ public sealed class CivilizationEditorView : UserControl
         LoadInitialCatalog();
     }
 
-    public void LoadGameCatalog()
+    /// <param name="folder">A newly chosen game folder; without it, the folder of the project is used.</param>
+    public void LoadGameCatalog(string? folder = null)
     {
         if (!CommitPending()) return;
-        var path = ResolveGamePath();
+        var path = folder ?? ResolveGamePath();
         ClearSourceState();
         if (string.IsNullOrWhiteSpace(path)) { SetStatus("Choose the EDMW game folder in Settings, then load the catalog."); return; }
         try

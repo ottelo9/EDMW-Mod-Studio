@@ -9,8 +9,8 @@ internal enum OnlineGameSessionFrameType : byte
     LaunchFailed = 6,
 }
 
-internal sealed record OnlineGameSessionStatus(Guid SessionId, string Message);
-internal sealed record OnlineGameClientLaunch(Guid SessionId, string HostVirtualIpv4);
+internal sealed record OnlineGameSessionStatus(Guid SessionId, string Message, Generation.GameModIdentity? Mod = null);
+internal sealed record OnlineGameClientLaunch(Guid SessionId, string HostVirtualIpv4, Generation.GameModIdentity? Mod = null);
 
 /// <summary>Small bounded control frames for coordinating game network setup over authenticated room ICE channels.</summary>
 internal static class OnlineGameSessionProtocol

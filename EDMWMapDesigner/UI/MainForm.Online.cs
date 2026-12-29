@@ -303,6 +303,7 @@ public sealed partial class MainForm
             await _online.GameIceSession.WaitForGameNetworkReadyAsync(peerIds, TimeSpan.FromSeconds(60), _onlineLifetime.Token);
             if (string.IsNullOrWhiteSpace(_online.GameIceSession.PreferredLocalIpv4))
                 throw new InvalidOperationException("No usable local IPv4 adapter was found for the game network mapping.");
+            var ownMod = await IdentifyModAsync(gamePath);
             reportStatus("Launching EDMW with the room network bridge…");
             var bridge = await OnlineGameTrafficBridge.LaunchAsync(_online, gamePath, _onlineLifetime.Token);
             if (_closingDesigner || IsDisposed || _online.CurrentGameRoom?.RoomId != room.RoomId)
@@ -322,7 +323,7 @@ public sealed partial class MainForm
 
             var hostMember = room.Members.FirstOrDefault(member => member.Profile.UserId == user.UserId)
                 ?? throw new InvalidDataException("The designated EDMW host is no longer in this room.");
-            var launch = new OnlineGameClientLaunch(sessionId, OnlineGameAddress.VirtualIpv4(hostMember.RelayPort));
+            var launch = new OnlineGameClientLaunch(sessionId, OnlineGameAddress.VirtualIpv4(hostMember.RelayPort), ownMod);
             var launchFrame = OnlineGameSessionProtocol.EncodeJson(OnlineGameSessionFrameType.LaunchClient, launch);
             foreach (var peerId in peerIds)
                 if (!_online.GameIceSession.SendControlFrame(peerId, launchFrame))
@@ -335,7 +336,11 @@ public sealed partial class MainForm
                 return (PeerId: pair.Key, Status: await pair.Value.GameReady.Task.WaitAsync(TimeSpan.FromSeconds(120), _onlineLifetime.Token));
             }));
             RequireSuccessfulRoomStatuses(launchStatuses, "start EDMW with the room network bridge");
-            reportStatus($"EDMW is open on all {room.Members.Length} players. Host IP: {launch.HostVirtualIpv4}. Create a game in EDMW, then have other players join by IP using this address.");
+            var differences = launchStatuses.Select(result => DescribeModDifference(ModLibrary.Clean(
+                    room.Members.FirstOrDefault(member => member.Profile.UserId == result.PeerId)?.Profile.DisplayName ?? "A player", 64), ownMod, result.Status.Mod))
+                .OfType<string>().ToArray();
+            reportStatus((differences.Length > 0 ? "WARNING, different mods: " + string.Join(" ", differences) + " The match will most likely go out of sync. " : "") +
+                $"EDMW is open on all {room.Members.Length} players. Host IP: {launch.HostVirtualIpv4}. Create a game in EDMW, then have other players join by IP using this address.");
         }
         catch
         {
@@ -433,6 +438,8 @@ public sealed partial class MainForm
             if (_onlineGameTrafficBridge is not null || (!_verificationMode && IsEdmwRunning()))
                 throw new InvalidOperationException("Close any existing EDMW process before preparing the room game network.");
             var gamePath = FindGamePath() ?? throw new InvalidOperationException("Select the EDMW game folder before preparing the room game network.");
+            var ownMod = await IdentifyModAsync(gamePath);
+            ConfirmHostMod(ModLibrary.Clean(hostMember.Profile.DisplayName, 64), ownMod, launch.Mod);
             PublishOnlineRoomStartStatus($"Starting EDMW's native UI with the room network. The host's Join by IP address is {expectedAddress}.");
             var bridge = await OnlineGameTrafficBridge.LaunchAsync(_online, gamePath, _onlineLifetime.Token);
             if (_online.CurrentGameRoom?.RoomId != room.RoomId)
@@ -452,7 +459,7 @@ public sealed partial class MainForm
             var status = bridge.ProviderStatusMessage ?? "EDMW's native UI is open with the room network bridge configured.";
             PublishOnlineRoomStartStatus(status + $" Host Join by IP address: {expectedAddress}.");
             SendOnlineSessionStatus(fromUserId, OnlineGameSessionFrameType.GameReady, launch.SessionId,
-                "EDMW started with the matchmaking network bridge configured.");
+                "EDMW started with the matchmaking network bridge configured.", ownMod);
         }
         catch (Exception error) when (error is not OutOfMemoryException and not StackOverflowException)
         {
@@ -477,11 +484,11 @@ public sealed partial class MainForm
         peer.GameReady.TrySetResult(status);
     }
 
-    private void SendOnlineSessionStatus(Guid peerId, OnlineGameSessionFrameType type, Guid sessionId, string message)
+    private void SendOnlineSessionStatus(Guid peerId, OnlineGameSessionFrameType type, Guid sessionId, string message, GameModIdentity? mod = null)
     {
         if (message.Length > 1024) message = message[..1024];
         _online.GameIceSession.SendControlFrame(peerId,
-            OnlineGameSessionProtocol.EncodeJson(type, new OnlineGameSessionStatus(sessionId, message)));
+            OnlineGameSessionProtocol.EncodeJson(type, new OnlineGameSessionStatus(sessionId, message, mod)));
     }
 
     private void OnlineGameBridgeStatusChanged(object? sender, string message)

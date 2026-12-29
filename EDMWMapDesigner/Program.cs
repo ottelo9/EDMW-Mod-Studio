@@ -164,6 +164,23 @@ internal static class Program
             Console.WriteLine(DxvkSupport.Describe());
             return 0;
         }
+        if (args.Length is 2 or 5 && args[0].Equals("--verify-mods", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+                ApplicationConfiguration.Initialize();
+                if (args.Length == 5) ModsDialog.VerifyInstallation(args[2], args[3], args[4], args[1]);
+                else ModsDialog.Verify(args[1]);
+                Console.WriteLine("MODS PASS");
+                return 0;
+            }
+            catch (Exception error)
+            {
+                Console.Error.WriteLine("MODS FAIL: " + error);
+                return 1;
+            }
+        }
         if (args.Length == 3 && args[0].Equals("--verify-map-lan", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -326,6 +343,8 @@ internal static class Program
         {
             GameCameraPatch.Verify();
             GameMod.Verify();
+            ModLibrary.Verify();
+            MainForm.VerifyModComparison();
             GraphicsFiles.Verify();
             DgVoodooPackage.Verify();
             DxvkSupport.Verify();

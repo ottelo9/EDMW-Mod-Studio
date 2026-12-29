@@ -637,6 +637,12 @@ public sealed partial class MainForm : Form
         var exit = new DashboardPlaqueButton { Glyph = "\uF3B1", Text = "Exit", Subtle = true, AccessibleName = "Exit EDMW Mod Studio" };
         exit.Click += (_, _) => Close();
         dashboard.Controls.Add(exit);
+        var mods = new DashboardPlaqueButton { Glyph = "\uE8F1", Text = "Mods", Subtle = true, AccessibleName = "Choose a mod" };
+        mods.Click += (_, _) => ShowMods();
+        dashboard.Controls.Add(mods);
+        dashboard.Controls.Add(_modLabel);
+        _modLabel.Click += (_, _) => ShowMods();
+        ShowActiveMod();
         InitializeVersionLabel(dashboard);
 
         void ArrangeCards()
@@ -656,7 +662,9 @@ public sealed partial class MainForm : Form
             maps.Bounds = Frame(0.188f, 0.535f, 0.298f, 0.319f);
             civilizationEdits.Bounds = Frame(0.514f, 0.535f, 0.298f, 0.319f);
             settings.Bounds = Frame(0.838f, 0.545f, 0.082f, 0.135f);
-            exit.Bounds = Frame(0.838f, 0.692f, 0.082f, 0.052f);
+            mods.Bounds = Frame(0.838f, 0.692f, 0.082f, 0.052f);
+            exit.Bounds = Frame(0.838f, 0.756f, 0.082f, 0.052f);
+            _modLabel.SetBounds(width - width / 3 - 14, height - MedievalTheme.Scaled(26) - 10, width / 3, MedievalTheme.Scaled(26));
             _versionLabel.SetBounds(14, height - MedievalTheme.Scaled(26) - 10, width / 3, MedievalTheme.Scaled(26));
         }
 
@@ -666,7 +674,8 @@ public sealed partial class MainForm : Form
         maps.TabIndex = 3;
         civilizationEdits.TabIndex = 4;
         settings.TabIndex = 5;
-        exit.TabIndex = 6;
+        mods.TabIndex = 6;
+        exit.TabIndex = 7;
         dashboard.Resize += (_, _) => ArrangeCards();
         dashboard.HandleCreated += (_, _) =>
         {
@@ -3669,21 +3678,7 @@ public sealed partial class MainForm : Form
             return false;
         }
 
-        _selectedGamePath = selectedPath;
-        try
-        {
-            GameInstallationLocator.SaveSelectedPath(selectedPath);
-        }
-        catch (Exception)
-        {
-            MedievalDialog.Show(this,
-                "The folder will be used for this session.",
-                "Preference Not Saved", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-        _status.Text = "Game folder selected.";
-        _refreshCustomMaps?.Invoke();
-        _civilizationInstalledEditsPanel?.RefreshInstalledPackages();
-        _civilizationEditorView?.LoadGameCatalog();
+        UseGameFolder(selectedPath);
         return true;
     }
 
