@@ -103,7 +103,7 @@ public static partial class StockMapTemplateRenderer
         rendered = ReplaceSingle(
             rendered,
             StringTableIdRegex(),
-            match => $"{match.Groups["prefix"].Value}27100{match.Groups["suffix"].Value}",
+            match => $"{match.Groups["prefix"].Value}{int.Parse(match.Groups["id"].Value, CultureInfo.InvariantCulture) + GameMod.MapTypeOffset}{match.Groups["suffix"].Value}",
             sourcePath,
             "StringTableID");
         return DisableRiverLandFill(rendered, sourcePath);
@@ -199,7 +199,7 @@ public static partial class StockMapTemplateRenderer
     [GeneratedRegex("^(?<prefix>\\s*UseMapGenerator\\s+)\"[^\"\\r\\n]+\"(?<suffix>[^\\r\\n]*)(?=\\r?$)", RegexOptions.Multiline)]
     private static partial Regex GeneratorRegex();
 
-    [GeneratedRegex("^(?<prefix>\\s*StringTableID\\s+)\\d+(?<suffix>[^\\r\\n]*)(?=\\r?$)", RegexOptions.Multiline)]
+    [GeneratedRegex("^(?<prefix>\\s*StringTableID\\s+)(?<id>\\d{1,6})(?<suffix>[^\\r\\n]*)(?=\\r?$)", RegexOptions.Multiline)]
     private static partial Regex StringTableIdRegex();
 
     [GeneratedRegex("^(?<prefix>\\s*RiverLandFill\\s+)\\S+(?<suffix>[^\\r\\n]*)(?=\\r?$)", RegexOptions.Multiline)]

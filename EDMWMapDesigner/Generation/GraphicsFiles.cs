@@ -20,10 +20,12 @@ internal static class GraphicsFiles
         if (!preferences.ReplacesDirect3D && preferences.Placed.Count == 0) return;
         Dictionary<string, byte[]> files = [];
         if (preferences.DgVoodoo)
-            files = DgVoodooPackage.CreateFiles() ??
+            files = DgVoodooPackage.CreateFiles(preferences.WindowMode) ??
                 throw new InvalidOperationException("The downloaded dgVoodoo2 files are missing. Turn dgVoodoo2 off and on again in Settings to download them.");
         else if (preferences.UsesDxvk) files = DxvkNames.ToDictionary(name => name, ReadResource);
-        try { Synchronize(files.Count > 0 ? gamePath : null, preferences.Placed, files, preferences.Save); }
+        // A copied game folder can contain the bundled DXVK without a record of it. dgVoodoo2 may replace that file.
+        var known = preferences.DgVoodoo ? DxvkNames.Select(name => Hash(ReadResource(name))).ToArray() : [];
+        try { Synchronize(files.Count > 0 ? gamePath : null, preferences.Placed, files, known, preferences.Save); }
         catch (UnauthorizedAccessException error)
         {
             throw new InvalidOperationException("The graphics files in the game folder could not be changed. Close the game, or start Mod Studio as administrator.", error);
@@ -36,7 +38,8 @@ internal static class GraphicsFiles
 
     /// <param name="folder">The folder that should contain the files, or null to only remove them.</param>
     /// <param name="placed">Full path and SHA-256 of every file Mod Studio placed.</param>
-    private static void Synchronize(string? folder, Dictionary<string, string> placed, Dictionary<string, byte[]> files, Action save)
+    /// <param name="known">SHA-256 of files that may be replaced although they were not recorded.</param>
+    private static void Synchronize(string? folder, Dictionary<string, string> placed, Dictionary<string, byte[]> files, string[] known, Action save)
     {
         var wanted = folder is null ? [] : files.ToDictionary(file => Path.GetFullPath(Path.Combine(folder, file.Key)), file => file.Value,
             StringComparer.OrdinalIgnoreCase);
@@ -46,7 +49,7 @@ internal static class GraphicsFiles
         {
             var current = HashFile(path);
             if (current == Hash(content)) continue;
-            if (current is not null && current != placed.GetValueOrDefault(path))
+            if (current is not null && current != placed.GetValueOrDefault(path) && !known.Contains(current))
                 throw new InvalidOperationException($"The game folder already contains another {Path.GetFileName(path)}. " +
                     "Remove it first, or turn off DXVK and dgVoodoo2 in Settings.");
             missing.Add(path);
@@ -107,7 +110,7 @@ internal static class GraphicsFiles
             var files = new Dictionary<string, byte[]> { ["d3d8.dll"] = [1], ["d3d9.dll"] = [2] };
             var newer = new Dictionary<string, byte[]> { ["d3d8.dll"] = [3], ["d3d9.dll"] = [4] };
             var placed = new Dictionary<string, string>();
-            void Run(string? folder, Dictionary<string, byte[]> content) => Synchronize(folder, placed, content, () => { });
+            void Run(string? folder, Dictionary<string, byte[]> content) => Synchronize(folder, placed, content, [], () => { });
             byte[]? Read(string folder, string name) => File.Exists(Path.Combine(folder, name)) ? File.ReadAllBytes(Path.Combine(folder, name)) : null;
 
             Run(first, files);
@@ -130,6 +133,10 @@ internal static class GraphicsFiles
             try { Run(second, newer); }
             catch (InvalidOperationException) { refused = true; }
             Require(refused && Read(second, "d3d8.dll") is null && Read(second, "d3d9.dll") is [9], "A foreign file must block the installation completely.");
+            File.WriteAllBytes(Path.Combine(first, "d3d8.dll"), [3]);
+            Synchronize(first, placed, new() { ["d3d8.dll"] = [5] }, [Hash([3])], () => { });
+            Require(Read(first, "d3d8.dll") is [5], "An unrecorded bundled DXVK must not block dgVoodoo2.");
+            Run(null, []);
             // An identical DXVK that the user installed is used, but never removed.
             File.WriteAllBytes(Path.Combine(first, "d3d8.dll"), [3]);
             File.WriteAllBytes(Path.Combine(first, "d3d9.dll"), [4]);

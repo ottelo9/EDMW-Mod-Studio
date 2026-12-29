@@ -316,6 +316,7 @@ public sealed partial class MainForm
             if (!_verificationMode)
             {
                 _ = Generation.GameFocus.WatchAsync();
+                _ = Generation.GameWindow.WatchAsync();
                 _ = Generation.GameTimingLog.WatchAsync();
             }
 
@@ -445,6 +446,7 @@ public sealed partial class MainForm
             if (!_verificationMode)
             {
                 _ = Generation.GameFocus.WatchAsync();
+                _ = Generation.GameWindow.WatchAsync();
                 _ = Generation.GameTimingLog.WatchAsync();
             }
             var status = bridge.ProviderStatusMessage ?? "EDMW's native UI is open with the room network bridge configured.";

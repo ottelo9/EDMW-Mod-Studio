@@ -94,8 +94,10 @@ internal static class LanExportIntegrationVerification
                     "Both independent LAN receiver port controls cover valid TCP ports.");
                 var statuses = controls.OfType<Label>().Where(control => control.Text == "Receiving off").ToArray();
                 Require(statuses.Length == 2, "Both receiver statuses are shown with listeners disabled in verification mode.");
-                Require(controls.OfType<CheckBox>().Count(control => control.Text is "Widescreen resolutions" or "Use DXVK (Vulkan)" or "Use dgVoodoo2" or "Skip intros" or "DebugLog") == 5,
-                    "Settings offers the widescreen, DXVK, dgVoodoo2, intro, and lag recording options.");
+                Require(controls.OfType<CheckBox>().Count(control => control.Text is "Widescreen resolutions" or "Skip intros" or "DebugLog" or "Window mode") == 4,
+                    "Settings offers the widescreen, intro, lag recording, and window options.");
+                Require(controls.OfType<MedievalChoiceSwitch>().Single().Choices.SequenceEqual(["OFF", "DXVK", "dgVoodoo2"]), "Settings offers one switch for DXVK and dgVoodoo2.");
+                Require(controls.OfType<ComboBox>().Count(control => control.AccessibleName == "Window size") == 1, "Settings offers the window size.");
                 var zoomSlider = controls.OfType<MedievalSlider>().Single();
                 var zoom = controls.OfType<NumericUpDown>().Single(control => control.AccessibleName == "Camera zoom");
                 Require(zoomSlider.Value == (int)zoom.Value && zoomSlider.Minimum == (int)zoom.Minimum && zoomSlider.Maximum == (int)zoom.Maximum,

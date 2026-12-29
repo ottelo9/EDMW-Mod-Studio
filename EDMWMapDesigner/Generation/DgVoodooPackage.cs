@@ -53,26 +53,28 @@ internal static class DgVoodooPackage
     }
 
     /// <summary>The files for the game folder, or null when the package has not been downloaded.</summary>
-    public static Dictionary<string, byte[]>? CreateFiles()
+    public static Dictionary<string, byte[]>? CreateFiles(bool windowMode)
     {
         var contents = Parts.Select(part => Read(part.Name, part.Sha256)).ToArray();
         if (contents is not [{ } library, { } configuration]) return null;
-        return new() { [LibraryName] = library, [ConfigurationName] = Encoding.Latin1.GetBytes(Configure(Encoding.Latin1.GetString(configuration))) };
+        return new() { [LibraryName] = library, [ConfigurationName] = Encoding.Latin1.GetBytes(Configure(Encoding.Latin1.GetString(configuration), windowMode)) };
     }
 
-    private static string Configure(string configuration)
+    private static string Configure(string configuration, bool windowMode)
     {
         (string Name, string Value)[] settings =
         [
             // Tested on a laptop with Intel and NVIDIA graphics, where the first adapter is the faster one.
             ("Adapters", "1"),
-            ("FullScreenMode", "true"),
-            // The game would otherwise choose a small window.
-            ("AppControlledScreenMode", "false"),
+            ("FullScreenMode", windowMode ? "false" : "true"),
+            // In full screen, the game would otherwise choose a small window. In window mode, it decides on its own.
+            ("AppControlledScreenMode", windowMode ? "true" : "false"),
             // A borderless window. Real full screen was unreliable on that laptop: the picture was missing until Alt+Tab.
             ("FullscreenAttributes", "fake"),
-            ("WindowedAttributes", "borderless, fullscreensize"),
+            ("WindowedAttributes", windowMode ? "" : "borderless, fullscreensize"),
             ("CenterAppWindow", "true"),
+            // In window mode, Mod Studio keeps the mouse inside, but lets it reach the title bar.
+            ("CaptureMouse", windowMode ? "false" : "true"),
             ("VRAM", "512"),
             ("dgVoodooWatermark", "false")
         ];
@@ -80,7 +82,7 @@ internal static class DgVoodooPackage
         {
             var line = new Regex($@"^({name}[ \t]*=)[^\r\n]*", RegexOptions.Multiline | RegexOptions.CultureInvariant);
             if (line.Count(configuration) != 1) throw new InvalidDataException($"The dgVoodoo2 configuration has no single {name} setting.");
-            configuration = line.Replace(configuration, match => match.Groups[1].Value + " " + value);
+            configuration = line.Replace(configuration, match => $"{match.Groups[1].Value} {value}");
         }
         return configuration;
     }
@@ -97,10 +99,12 @@ internal static class DgVoodooPackage
 
     internal static void Verify()
     {
-        const string stock = "Adapters = all\r\nFullScreenMode = true\r\nCenterAppWindow = false\r\nWindowedAttributes = \r\nFullscreenAttributes = \r\n" +
+        const string stock = "Adapters = all\r\nFullScreenMode = true\r\nCaptureMouse = true\r\nCenterAppWindow = false\r\nWindowedAttributes = \r\nFullscreenAttributes = \r\n" +
             "OnboardRAM = 8\r\nVRAM = 256\r\nAppControlledScreenMode = true\r\ndgVoodooWatermark = true\r\n";
         const string common = "OnboardRAM = 8\r\nVRAM = 512\r\nAppControlledScreenMode = false\r\ndgVoodooWatermark = false\r\n";
-        if (Configure(stock) != "Adapters = 1\r\nFullScreenMode = true\r\nCenterAppWindow = true\r\nWindowedAttributes = borderless, fullscreensize\r\nFullscreenAttributes = fake\r\n" + common)
+        if (Configure(stock, false) != "Adapters = 1\r\nFullScreenMode = true\r\nCaptureMouse = true\r\nCenterAppWindow = true\r\nWindowedAttributes = borderless, fullscreensize\r\nFullscreenAttributes = fake\r\n" + common ||
+            Configure(stock, true) != "Adapters = 1\r\nFullScreenMode = false\r\nCaptureMouse = false\r\nCenterAppWindow = true\r\nWindowedAttributes = \r\nFullscreenAttributes = fake\r\n" +
+            common.Replace("AppControlledScreenMode = false", "AppControlledScreenMode = true"))
             throw new InvalidOperationException("The dgVoodoo2 configuration was not prepared for the game.");
     }
 }

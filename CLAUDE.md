@@ -83,8 +83,26 @@ The native launchers accept only the executable with SHA-256 `9A713D50...AF4AE3`
 - `0x5A44E5`: skips the check that compares width x height x 12 with the reported video memory; it cut the list at 1366x768 under DXVK.
 - `0x74A8E4`: bug in the original game. The bottom edge of button and panel frames uses the thickness scaled by width (`+0xE4`) instead of height (`+0xE8`), which only shows outside 4:3.
 - Do not raise the limit without DXVK: at 2560x1440 the game then crashes while loading a match. The NVIDIA Direct3D 8 driver fails to compile a shader for the terrain and then reads a null pointer (`nvd3dum.dll+172971`, driver 621.47). A run with heap checking showed no buffer overrun and 1.3 GB of free address space. 1920x1080 works. The same happened to the user at 1920x1200 on an Intel HD 4000 (driver 10.18.10.4358): crashes in `igdumdim32.dll`, `igdusc32.dll` (shader compiler) and `ntdll.dll` while a match loads, but not at 1920x1080. The cause in the game is not known. With DXVK 3.2.1, hosting a match at 2560x1440 worked.
-- The game opens the saved resolution without a check (`0x59F4F6`, mode selection at `0x59C4F4`) and aborts when the main screen does not offer it. `Generation/GameResolution.cs` therefore replaces a saved resolution before every launch when it is missing, or larger than 1920x1080 without DXVK.
+- The game opens the saved resolution without a check (`0x59F4F6`, mode selection at `0x59C4F4`) and aborts when the main screen does not offer it. When the mode is not in its list, it first saves 800x600 with 16 bits (`0x59FDF9`), which current screens do not offer either. `Generation/GameResolution.cs` therefore always sets 32 bits, and replaces a saved resolution before every launch when it is missing, or larger than 1920x1080 without DXVK.
+- When the graphics device ID differs from the saved one (`0x59A560`), for example after a change between DXVK and dgVoodoo2, the game selects new graphics settings and also a small resolution with 16 bits, such as 1024x768 (`0x59A811`). `GameCameraPatch.CreateKeepResolution` changes the jump at `0x59A802`, so that the saved resolution stays. It has no setting and is left out before the first start of the game.
 - The selected mode is stored in `HKCU\Software\SSSI\Empires` (`Game Window Width`, `Game Window Height`, `Game Bit Depth`). Menu fonts scale with width / 1024 and height / 768.
+
+## Window mode
+
+Read from the disassembly. The user confirmed that the game starts in a window with DXVK.
+
+- The game has a window mode without an option for it: `Full Screen Mode` (DWORD) in `HKCU\Software\SSSI\Empires`, read at `0x58A9A6` into `0x99EA96`. A missing value means full screen. The window has a normal title bar, and its size is the saved resolution, which must still be a screen mode (`0x59C4F4`).
+- `GameResolution.Apply` writes the value and the size before every launch, keeps the full screen resolution in `game-camera.json`, and restores it when the setting is turned off.
+- `Generation/GameWindow.cs` does what the game leaves out. It centers the window, because the game changes its size without moving it (`GEWindow::Resize`), and keeps the mouse inside with `ClipCursor`, because the game never does. This needs Mod Studio to stay open.
+- The game is not DPI aware, so Windows would enlarge and blur the window. In full screen with dgVoodoo2 at 125 %, the pointer was measured 1.25 times away from the position in the game, and with DXVK at 800x600 the window was 1000x750. The variable is therefore set in both modes. `__COMPAT_LAYER=HighDpiAware` prevents this, but only when no compatibility setting for the file does it already (the GOG version has one), because the variable replaces those.
+- The game takes the mouse exclusively (`ISMouse::Resume`), so the pointer of Windows stops while the game is in front, and the title bar gets no clicks. In window mode, `GameCameraPatch.CreateTitleBar` sets the value at `+4` of `ISMouse` to 1, which makes the game share the mouse; the hook is at `0x59E445`, right after the mouse is created.
+- The game also moves the pointer back into the picture on every frame (`UpdateMouse`, called at `0x787E5D`). The same patch skips this above the picture and only sets the vertical position to 0, so that the map still scrolls there. `GameWindow` lets the pointer reach the title bar, and releases it while the window is being moved.
+- `Use Direct Input To Update Mouse` (`0x99EAB0`) must be 0 for this. With 1, the game moves the pointer itself and always back into the picture. dgVoodoo2 needs `CaptureMouse = false`.
+- Dragging the title bar with a simulated mouse was measured with DXVK and dgVoodoo2 at 1024x768.
+- The window has a border that can be dragged, but the game only stretches its picture then (reported by the user: the window became half as high when they wanted to move it). `GameWindow.KeepSize` removes the entries for size and maximize from the window menu, which locks the borders, and the maximize button, without which Windows does not dock the window at the edges of the screen. The border style itself stays, because `GEWindow::Resize` calculates with the fixed style `0xCF0000`.
+- F10 opens the window menu of Windows in window mode, and the game stands still until Esc is pressed. Seen once with a simulated key, not corrected yet.
+- The added code lies behind `KeyboardRetry` in the free space at `0x7E2E80`. The native launchers read `EDMW_STUDIO_PATCHES`, see **Mod file** below for its length.
+- With dgVoodoo2, `dgVoodoo.conf` gets `FullScreenMode = false` and `AppControlledScreenMode = true`. DXVK needs nothing.
 
 ## Intro videos
 
@@ -118,6 +136,88 @@ The limits come from the settings object at `0x99e348`: `0x99ea38` 125, `0x99ea3
 Measured on 2026-12-28 with loaded matches, 2 and 3 players, LAN cable, no lag symbol: the interval stayed at 350 ms in the match and answers took a few ms (highest 59). The slowest PC alone set the rate for all: 3 ms gave 100 ticks per second, 5 ms 60, 10 ms 30, 11 ms 27. In the same match the three PCs needed up to 11, 5 and 2 ms (the last one a Ryzen 7 9800X3D), so the time per tick differs a lot between PCs.
 
 The game already runs simulation (`RTSPhysics::Main`, `0x5C6132`) and graphics (`RTSGraphics::Main`, `0x56540F`) in separate threads, and it never sets a processor affinity (read from the code, not checked in a running game). Each simulation tick runs in one thread, draws from a shared random generator (`0x5B1D58`) and must give the same result on all PCs, so splitting it over several cores is not practical without the source code. The measured tick time is wall time and may include waiting for locks such as `0x99EF1C`.
+
+## Later ages and Empire Earth models
+
+Read from the files and the disassembly. One unit was tried in the game: the Leopard tank of Empire Earth for Germany in WWII, in a separate copy of the game. The user confirmed model, shadow, button, driving and firing.
+
+- `dbtechtree.dat` still defines the ages 10 (Industrial), 11 (Modern), 12 (Digital) and 13 (Nano) of Empire Earth, with costs. Age 11 is empty, age 12 has five unused buildings (`ZZZ b ...`), and age 13 holds the hotkeys. There is no age advance after WWII; the last one is `Epoch 10 Up Button` (technology 9236).
+- Empires uses CEM 5.0 models, Empire Earth 2.0 (a few 1.3). `GEModel::Load` in `Low-Level Engine.dll` still has loaders for versions 1 to 4 (`LoadLegacy2xVersion`, `0x10033B64`), and the game loads these models. The model preview of Mod Studio only reads 5.0.
+- CEM 2.0 differs from 5.0: 32-bit indices, no common vertices, and full vertices (position, normal, UV, 32 bytes) in every frame. A test parser read all 100 checked models exactly to the end.
+- A copied unit needs its own values in two places. The shadow size is a float 26 bytes before the end of a version 21 `.udf` file (30 in version 22) and is multiplied by the scale of the unit (`dbobjects.dat`, record offset 236); about 1.13 times the model length fits. The place in the button bar is the integer at record offset 216 in `dbbuttons.dat`; units of one building with the same place hide each other.
+- A technology opens when its age and its up to four prerequisites (record offsets 148 to 160) are met (`0x67345C`). Two flags in `dbtechtree.dat` bypass this: byte 262 opens it as soon as the age is reached (`0x67035D`), and byte 263 also grants it when a match starts in that age (`0x67052C`). Upgrades and the units they unlock have both set, so a copied unit ignores its prerequisite until both are 0, as for the `Tank Factory`.
+- An unlock for new units is therefore a normal research (kind 0) with the technology of the unit in its list of dependent ones, and belongs in the lists of the town center and the settlement. The user confirmed button, lock and unlocking in the game.
+- The computer player picks a random research at an interval of 90 seconds (`dbcpbehavior.dat`, record 15), only among those it can pay for at that moment, and depending on its character it prefers normal researches or those of the armory and university (`0x4A468C`). In a saved game of about 16 minutes it had researched the unlock by itself. Whether it then builds the new tank was not seen yet.
+- A picked research is planned in a list for its age and tried once at the next update (`0x4A5958`). It is dropped even when it could not be started (`0x6B0595`), for example because no building was free. In a savegame at about 26 minutes (`HeliJetTest`), the computer player had tens of thousands of resources left, but had researched only one of the seven researches of WWII, and not XI. Without XI it cannot build the new units.
+- The place in the button bar is `row * 14 + column`, with row 0 at the bottom. Researches take it from the integers 85 to 102 of the record, two for each country (91 UK, 93 Germany, 95 Russia, 97 France, 101 USA), and only otherwise from `dbbuttons.dat`. The last column (13, 27) reaches into the minimap.
+- In `dbfamily.dat`, the rows are the targets and the columns are the weapon types: integer at record offset `108 + 4 * type`, in percent. The weapon type of a unit is at record offset 228 in `dbobjects.dat` (4 tank, 5 anti-tank, 7 anti-aircraft, 31 bomb, 32 rifle, 41 fighter). 0 means no damage.
+- The family `Helicopter` (16) still exists and is used by the Zeppelin and the balloon. The added helicopters are copies of the Chinese `Kite` (hovers, no fuel, shoots) with family 16 and weapon type 5; the jets are copies of the FW-190. The user built the F-15 and the Gunship in the game after the unlock and attacked with them.
+- The anti-aircraft vehicles are copies of the Bofors gun of the UK (object 1505: weapon type 7, damages only aircraft), with hull values of the Panzer IV and its unit file for the flak bursts. In a version 22 `.udf` file the shadow size is 30 bytes before the end. Empire Earth has no realistic modern anti-aircraft vehicle (Skywatcher and AA Tank are hovercraft); the Stinger HMMWV comes from Empire Earth II.
+- Empire Earth II stores its models and textures as Gamebryo files, version 10.1.0.0 (`.nifcache`, `.texcache` in `zips\graphics.zip` and `textures.zip`): plain triangle lists, one texture of up to 512 x 512 in DXT1 or DXT5, front at -y. They can be turned into CEM 2.0; a turret is a node of its own. Animations are not taken over.
+- An `.sst` file stores its rows from the bottom up, for models, buttons and shadows. Textures of 256 x 256 with 24 bits work.
+- The model of a unit needs as many frames as the animations of its `.udf` file use (table of 34 entries of 24 bytes near the end: first and last frame, time per frame). With fewer, the game reads behind the list of frames and crashes (`0x567467`, function `0x5673DF`, position of a weapon tag between two frames). The Bofors gun uses the frames 0 to 6, so the half-track and the Stinger, with only one frame, crashed the game after 15 to 17 minutes in two matches, most likely at their first shot at an aircraft. Both models now have the same frame seven times.
+- The game derives the age of a technology from its ID (ID / 1000 - 1), so IDs from 11000 belong to the age after WWII. Without a complete age for them, the game crashes while starting (`0xC0000005`), also with only one such record.
+- Sounds are found by the name of their `.sdf` file, not through `dbsounds.dat`; the wave files are in `Sounds\High` and `Sounds\Low`. Loose sound files seem to be read: the user believes to hear the new engine sound of the jet. The propeller sounds at take-off and landing (`Obj-Create Aircraft`, `amb-airlanding`) are replaced for the jets by `obj-xeejetstart` and `amb-xeejetland`, not tried yet. The helicopter is silent, which the user accepts.
+- Do not commit or bundle models of Empire Earth. A mod has to take them from the installation of each player.
+
+## Computer player
+
+Read from the disassembly and the tables (addresses for the supported executable). Observations in the game or in savegames are named as such. The computer player runs inside the synchronous simulation, so every change to its code or tables must be the same on all PCs, or the game goes out of sync.
+
+### Structure
+
+- Class `EEComputerPlayer` (constructor `0x439820`, start values `0x43DEE2`). A scheduler (`0x43960E`) lets the computer players think in turn (`0x444F5A`); `0x442563` is the update per simulation turn.
+- Parts, as pointers in the player object: `+0xFB8` combat (`EECPCombatManager`), `+0xFBC` economy and buildings (`EECPCivilizationManager`), `+0xFC0` diplomacy, `+0xFC4` exploration, `+0xFC8` player interaction, `+0xFCC` special powers. `+0xF58` is the list of towns, `+0xD58` the technologies (`+0x16D8` age), `+0xFD4` the difficulty (0 easy, 1 medium, 2 hard), `+0x1350` the map type.
+- `+0xFE4` is the character. 0 uses the settings as they are; with others, many of them are picked at random between half and double (`0x43AA3F`). Character 1 never builds towers (`0x473E94`, `0x474079`).
+- The civilization manager owns `+0x40` resources, `+0x44` buildings (`EECPBuildManager`), `+0x48` research, `+0x4C` units and workers, `+0x50` walls.
+- Attacks are made of groups for land, air, helicopters, sea, submarines and transports, so the computer player has code for all of them.
+
+### Settings
+
+`dbcpbehavior.dat` has 143 records of 56 bytes, found by record number. The integers or floats at 0-based positions 4, 7 and 12 are easy, medium and hard, or minimum and maximum. All names are in the out-of-sync dump (`0x43B1F0` to `0x43C3FF`). The most useful ones:
+
+| Record | Meaning | Values |
+| --- | --- | --- |
+| 1, 2 | first attack after minutes; factor easy, hard | 20 to 40; 330 %, 35 % |
+| 6, 7 | minutes between attacks; factor easy, hard | 14 to 17; 110 %, 70 % |
+| 11, 45 | size of attack groups; share of the army | 80, 110, 200 %; 0.1 |
+| 15 | random research every | 90 seconds |
+| 3, 16, 17 | citizens: share of the population limit, minimum, maximum | 45 %, 25, 60 |
+| 20, 87, 88 | defense: share of the army, force, delay | 0.45; 30 to 60; 80, 30, 15 s |
+| 25 to 27 | attack target: close, resources, revenge | 71, 20, 10 |
+| 28, 29 | next age after; factor easy, hard | 50 to 70; 150 %, 75 % |
+| 5 | ships to keep (easy, medium, hard) | 0, 2, 3 |
+| 53, 110 | units chosen against the enemy; on islands | 0.8; 0.4 |
+| 55 to 66 | order of spending: population buildings 300, buildings of the age 200, research 200, army 120, guards 80 | |
+| 97, 121 | next town after; next island after | 600, 400, 200 s; 8, 6, 4 min |
+| 98 | factor for the population limit | 70, 90, 140 % |
+| 142 | chance to resign | 10 % |
+
+Buildings, as units per building and maximum: barracks 30 (7, 7), stable 32 (5, 4), dock 33 (3, 4), siege factory 34 (4, 5), naval yard 35 (1, 7), airport 36 (4, 5), university 38 (25, 2), temple 39 (25, 3), hospital 40 (25, 5), towers 95 (2, 16), tank factory 108 (5, 6), anti-aircraft 109 (1, 14), booby traps 134 (4, 15), missile base 135 (5, 1).
+
+### Which buildings, and where
+
+- "Target" is a divisor, not a number of buildings: `0x478FC5` divides the number of units the building is for by it, rounds up, and limits the result by "Maximum". For towers these are all mobile units (`0x47869B`), so 32 units already lead to the maximum of 16 towers. A smaller target means more buildings.
+- Missing buildings go into a queue for each age (`0x473E28`), usually one at a time. The queue is worked through every 3 seconds (`0x4745DC`), as soon as resources and a worker are there; bad building sites are remembered for 10 minutes.
+- `0x47370E` selects the site by the role of the building (`0x5CEEF2` turns a role into the object of the civilization): docks (11) `0x47266F`, towers (16, 40) `0x47285D`, traps (37) `0x47243D`, others around the towns. `0x47481B` checks one site: `(continent, type, &point, size, margin, 1, startX, startY)`, with -1, -1 only on that continent. `0x470313` tells whether a tower stands within a squared distance.
+- `+0x120` and `+0x124` of the build manager are begin and end of a list of shore tiles (x, y), sorted by the distance to the start (`+0x14C`, `+0x150`) and filled once by `0x471226`. In the original only docks use it.
+
+### Map type
+
+- The computer player knows islands only by the `StringTableID` of the map script: `0x43D548` accepts 27003, 27004, 27005, 27008 and 27011 (Large Islands, Small Islands, Oceania, Team Islands, Channels). This changes building sites, guards and the units it chooses.
+- Only 27004 and 27011 make it settle on other islands (`0x43DB9C`, `0x43D4FE`); on Large Islands and Oceania it never does.
+- Mod Studio wrote 27100 into every map up to version 1.5.5, because the real number would show the name of the original map in the lobby. The computer player therefore treats all these maps as land maps. Seen in three savegames: the stored type (16 bytes before the end of the player data) was 27100.
+- Maps now get 27100 plus the last two digits of their template, such as 27103 for Large Islands. The game has no text for 27021 to 27200, so the lobby keeps the name of the map. Without the patch below, these numbers behave like 27100.
+
+### Mod file
+
+The additional units and the improved computer player are a separate mod. Its code and files do not belong in Mod Studio, which only has a general loader, `Generation/GameMod.cs`:
+
+- A mod places `Data\edmw-mod.json`: `version` (1), `name`, `executable` (SHA-256 of the supported file) and `patches`, each with `offset` (hexadecimal, file offset and relative address are the same) and `bytes` (hexadecimal). They are applied to the memory of the game at every start from Mod Studio, never to the file.
+- A damaged file, another executable or overlapping changes stop the start with a message, because a game without the changes would be out of sync with the others. Mod Studio does not check whether all players have the same mod.
+- With a mod there can be several hundred patches. `native/Common/LaunchPatches.h` therefore reads up to 32767 characters, and `GameMod` allows 1100 patches; launchers built before this change reject the longer list.
+- `GameMod.MapTypeOffset` is part of the maps and stays in Mod Studio: without a mod it has no effect.
+- Mod Studio has no selection of mods yet. The user asked for it on 2026-12-28.
 
 ## Input focus at game start
 

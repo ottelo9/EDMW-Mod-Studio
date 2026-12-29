@@ -27,6 +27,14 @@ internal sealed class GameCameraPreferences
     public bool Widescreen { get; set; }
     /// <summary>Starts the game without the company videos.</summary>
     public bool SkipIntros { get; set; }
+    /// <summary>Starts the game in a normal window, see <see cref="GameWindow"/>.</summary>
+    public bool WindowMode { get; set; }
+    /// <summary>The size of the game picture in that window; 0 until one is chosen.</summary>
+    public int WindowWidth { get; set; }
+    public int WindowHeight { get; set; }
+    /// <summary>The resolution to restore after the window mode; 0 while the game uses its own.</summary>
+    public int FullScreenWidth { get; set; }
+    public int FullScreenHeight { get; set; }
     /// <summary>Records why a match lags, see <see cref="GameTimingLog"/>.</summary>
     public bool TimingLog { get; set; }
     /// <summary>Runs the game through the bundled DXVK, see <see cref="GraphicsFiles"/>.</summary>

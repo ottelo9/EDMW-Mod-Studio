@@ -3553,6 +3553,7 @@ public sealed partial class MainForm : Form
             }
             CivilizationEffectsLauncher.Launch(gamePath);
             _ = GameFocus.WatchAsync();
+            _ = GameWindow.WatchAsync();
             _ = GameTimingLog.WatchAsync();
             _status.Text = "EDMW launched.";
         }
@@ -4056,15 +4057,13 @@ public sealed partial class MainForm : Form
         var gameOptions = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 10, 0, 0) };
         gameOptions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         gameOptions.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        MedievalToggleSwitch AddOption(int column, int row, string text, bool value, string info)
+        T AddWithInfo<T>(int column, int row, T option, string info) where T : Control
         {
-            var option = new MedievalToggleSwitch { Text = text, AutoSize = true, Checked = value, ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0) };
-            StyleCheckBox(option);
             var symbolFont = new Font("Segoe MDL2 Assets", 11f);
             var symbol = new Label
             {
                 Text = "\uE946", AutoSize = true, ForeColor = MedievalTheme.Gold, Cursor = Cursors.Help, Margin = new Padding(8, 12, 0, 0),
-                Font = symbolFont, AccessibleName = "About " + text, AccessibleDescription = info
+                Font = symbolFont, AccessibleName = "About " + option.Text, AccessibleDescription = info
             };
             symbol.Disposed += (_, _) => symbolFont.Dispose();
             infoTip.SetToolTip(symbol, info);
@@ -4075,33 +4074,64 @@ public sealed partial class MainForm : Form
             gameOptions.Controls.Add(group, column, row);
             return option;
         }
+        MedievalToggleSwitch AddOption(int column, int row, string text, bool value, string info)
+        {
+            var option = new MedievalToggleSwitch { Text = text, AutoSize = true, Checked = value, ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0) };
+            StyleCheckBox(option);
+            return AddWithInfo(column, row, option, info);
+        }
         var widescreen = AddOption(0, 0, "Widescreen resolutions", camera.Widescreen,
             "Adds widescreen resolutions such as 1920x1080 to the game under Options > Video.\n" +
             "The original game only offers 4:3 up to 1600x1200.\n\n" +
             "Without DXVK or dgVoodoo2, the limit is 1920x1080, because larger resolutions\n" +
             "crashed while a match was loading. With one of them, the limit is 2560x1440.");
         var skipIntros = AddOption(1, 0, "Skip intros", camera.SkipIntros, "Starts the game without the company videos.");
-        var dxvk = AddOption(0, 1, "Use DXVK (Vulkan)", camera.Dxvk,
-            "Translates the game's old Direct3D 8 graphics to Vulkan. It is included in Mod Studio.\n\n" +
-            "Helps with: resolutions above 1920x1080 and crashes in the graphics driver.\n" +
-            "Needs: a newer graphics card and driver with Vulkan 1.3.\n\n" +
-            "The first choice on a current PC. On older graphics cards, use dgVoodoo2 instead.\n" +
-            "Only one of the two can be on. It stays active when the game is started without Mod Studio.");
-        var dgVoodoo = AddOption(1, 1, "Use dgVoodoo2", camera.DgVoodoo,
-            "Translates the game's old Direct3D 8 graphics to Direct3D 11 or 12.\n" +
-            "It is downloaded once from its official GitHub page and shows the game in a\n" +
-            "borderless window that fills the screen.\n\n" +
-            "Helps with: laptops where the game stutters on the Intel graphics and ignores the\n" +
-            "NVIDIA card, and PCs whose graphics card does not support DXVK.\n\n" +
-            "Difference to DXVK: it does not need Vulkan and also works on older graphics cards.\n" +
-            "Only one of the two can be on. It stays active when the game is started without Mod Studio.");
-        var timingLog = AddOption(0, 2, "DebugLog", camera.TimingLog,
+        const int DxvkChoice = 1, DgVoodooChoice = 2;
+        int SelectedGraphics() => camera.Dxvk ? DxvkChoice : camera.DgVoodoo ? DgVoodooChoice : 0;
+        var graphics = AddWithInfo(0, 1, new MedievalChoiceSwitch("OFF", "DXVK", "dgVoodoo2")
+        {
+            Text = "Graphics", AccessibleName = "Graphics", SelectedIndex = SelectedGraphics(), ForeColor = MedievalTheme.Text, Margin = new Padding(0, 4, 0, 4)
+        },
+            "Replaces the game's old Direct3D 8 graphics. Both choices allow resolutions above 1920x1080.\n\n" +
+            "OFF: the game uses the Direct3D 8 of Windows.\n\n" +
+            "DXVK: uses Vulkan and is included in Mod Studio. The first choice on a current PC.\n" +
+            "It also helps with crashes in the graphics driver.\n" +
+            "Needs a newer graphics card and driver with Vulkan 1.3.\n\n" +
+            "dgVoodoo2: uses Direct3D 11 or 12 and also works on older graphics cards. It helps on\n" +
+            "laptops where the game stutters on the Intel graphics and ignores the NVIDIA card.\n" +
+            "It is downloaded once from its official GitHub page. Full screen is a borderless window.\n\n" +
+            "The choice stays active when the game is started without Mod Studio.");
+        gameOptions.SetColumnSpan(graphics.Parent!, 2);
+        var timingLog = AddOption(1, 2, "DebugLog", camera.TimingLog,
             "Records once per second why a multiplayer match lags: how long each PC needs for the\n" +
             "simulation, how late it answers the host, and how much processor time the game uses.\n" +
             "It only reads and does not change the game.\n\n" +
             "The host records all players, everyone else only their own PC. Turn it on before starting\n" +
             "the game from Mod Studio, and keep Mod Studio open during the match.\n\n" +
             "The files are named match-timing and stored in the folder " + GameTimingLog.FolderName + " inside the game folder.");
+        var windowMode = AddOption(0, 2, "Window mode", camera.WindowMode,
+            "Starts the game in a normal window instead of the full screen. It works with DXVK,\n" +
+            "with dgVoodoo2 and without both.\n\n" +
+            "The mouse stays inside the window, so that the map scrolls at the edges. Alt+Tab releases it.\n" +
+            "Keep Mod Studio open for this.\n\n" +
+            "The size chosen here replaces the one from the game's own options at every start from\n" +
+            "Mod Studio. The full screen resolution comes back when window mode is turned off.");
+        var windowSize = new MedievalComboBox { Width = 112, Margin = new Padding(8, 6, 0, 0), AccessibleName = "Window size", FormattingEnabled = true };
+        windowSize.Format += (_, e) => { if (e.ListItem is Size size) e.Value = $"{size.Width} x {size.Height}"; };
+        windowMode.Parent!.Controls.Add(windowSize);
+        var updatingWindowSizes = false;
+        // The offered sizes depend on the other graphics settings.
+        void ShowWindowSizes()
+        {
+            updatingWindowSizes = true;
+            var sizes = GameWindow.ReadSizes(camera);
+            windowSize.Items.Clear();
+            foreach (var size in sizes) windowSize.Items.Add(size);
+            windowSize.SelectedItem = GameWindow.Choose(sizes, camera);
+            windowSize.Visible = windowMode.Checked && sizes.Count > 0;
+            updatingWindowSizes = false;
+        }
+        ShowWindowSizes();
         var displayStatus = new Label
         {
             AutoSize = false, Height = 32, Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = MedievalTheme.TextMuted
@@ -4120,7 +4150,7 @@ public sealed partial class MainForm : Form
         }
         void UpdateDisplayStatus()
         {
-            var unsupported = dxvk.Checked && !DxvkSupport.IsSupported;
+            var unsupported = graphics.SelectedIndex == DxvkChoice && !DxvkSupport.IsSupported;
             ShowDisplayStatus(unsupported ? "This PC does not support DXVK. The game starts without it. Try dgVoodoo2." : "", unsupported);
         }
         void SaveOption()
@@ -4133,9 +4163,9 @@ public sealed partial class MainForm : Form
         void ShowGraphics()
         {
             updatingGraphics = true;
-            dxvk.Checked = camera.Dxvk;
-            dgVoodoo.Checked = camera.DgVoodoo;
+            graphics.SelectedIndex = SelectedGraphics();
             updatingGraphics = false;
+            ShowWindowSizes();
             UpdateDisplayStatus();
         }
         void ApplyGraphics(bool useDxvk, bool useDgVoodoo)
@@ -4182,6 +4212,7 @@ public sealed partial class MainForm : Form
         widescreen.CheckedChanged += (_, _) =>
         {
             camera.Widescreen = widescreen.Checked;
+            ShowWindowSizes();
             SaveOption();
         };
         skipIntros.CheckedChanged += (_, _) =>
@@ -4189,22 +4220,31 @@ public sealed partial class MainForm : Form
             camera.SkipIntros = skipIntros.Checked;
             SaveOption();
         };
+        windowMode.CheckedChanged += (_, _) =>
+        {
+            camera.WindowMode = windowMode.Checked;
+            ShowWindowSizes();
+            SaveOption();
+        };
+        windowSize.SelectedIndexChanged += (_, _) =>
+        {
+            if (updatingWindowSizes || windowSize.SelectedItem is not Size size) return;
+            (camera.WindowWidth, camera.WindowHeight) = (size.Width, size.Height);
+            SaveOption();
+        };
         timingLog.CheckedChanged += (_, _) =>
         {
             camera.TimingLog = timingLog.Checked;
             SaveOption();
         };
-        dxvk.CheckedChanged += (_, _) =>
-        {
-            if (!updatingGraphics) ApplyGraphics(dxvk.Checked, !dxvk.Checked && camera.DgVoodoo);
-        };
-        dgVoodoo.CheckedChanged += async (_, _) =>
+        graphics.SelectedIndexChanged += async (_, _) =>
         {
             if (updatingGraphics) return;
-            var ready = !dgVoodoo.Checked || await DownloadDgVoodooAsync();
+            var choice = graphics.SelectedIndex;
+            var ready = choice != DgVoodooChoice || await DownloadDgVoodooAsync();
             // The dialog can be closed during the download.
             if (downloadToken.IsCancellationRequested || dialog.IsDisposed) return;
-            if (ready) ApplyGraphics(!dgVoodoo.Checked && camera.Dxvk, dgVoodoo.Checked);
+            if (ready) ApplyGraphics(choice == DxvkChoice, choice == DgVoodooChoice);
             else ShowGraphics();
         };
         layout.Controls.Add(gameOptions);

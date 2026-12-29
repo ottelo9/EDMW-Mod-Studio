@@ -44,6 +44,8 @@ internal static class GameCameraPatch
     private static readonly byte[] BottomEdgePrefix = [0x8B, 0xCE, 0xE8, 0x6B, 0x0A, 0x00, 0x00, 0xD9, 0x46, 0x24];
     // Code in front of the check whether the list of intro videos is empty.
     private static readonly byte[] IntroPrefix = [0x8D, 0x45, 0xA8, 0x89, 0x45, 0xE0, 0x8B, 0x45, 0xA0, 0x3B, 0xC8, 0x89, 0x4D, 0xE4];
+    // Code in front of the jump to the code that selects a new resolution after a change of the graphics card.
+    private static readonly byte[] DetectionPrefix = [0x39, 0x45, 0x80, 0x75, 0x08, 0x6A, 0x10, 0x59, 0x39, 0x4D, 0x88];
     // Code in front of the height and width of the loading screen: push 480, push 640.
     private static readonly byte[] LoadingScreenPrefix = [0x6A, 0x01, 0x5B, 0x53, 0xFF, 0x35, 0x08, 0xEA, 0x99, 0x00, 0x68];
     // The game's routine that reads keyboard and mouse once per frame, from the keyboard call to the check of the mouse.
@@ -64,23 +66,71 @@ internal static class GameCameraPatch
         0x51, 0x8B, 0x01, 0xFF, 0x50, 0x10, 0x59, // push ecx; mov eax, [ecx]; call [eax+10h] (Resume); pop ecx
         0x8B, 0x01, 0xFF, 0x60, 0x0C  // read: mov eax, [ecx]; jmp [eax+0Ch] (Refresh)
     ];
+    // Code between the creation of mouse and keyboard, checked in line 2516 of the game's source, and "mov ecx, 10000h".
+    private static readonly byte[] InputCreated =
+    [
+        0x68, 0xD4, 0x09, 0x00, 0x00, 0x68, 0x2C, 0x70, 0x85, 0x00, 0xFF, 0x15, 0x2C, 0x33, 0x7E, 0x00, 0x83, 0xC4, 0x0C, 0xFF, 0x15, 0xF0, 0x35, 0x7E, 0x00
+    ];
+    private const int MouseUpdate = 50;
+    private const int ShareMouseOffset = 32;
+    private const int TitleBarOffset = 56;
+    // The game takes the mouse exclusively when the value at +4 of its mouse object is 0.
+    private static readonly byte[] ShareMouse =
+    [
+        0x8B, 0x0D, 0x14, 0x3B, 0x7E, 0x00, // mov ecx, [gISMouse]
+        0x8B, 0x09,                         // mov ecx, [ecx]
+        0xC6, 0x41, 0x04, 0x01,             // mov byte [ecx+4], 1
+        0xB9, 0x00, 0x00, 0x01, 0x00,       // mov ecx, 10000h: the replaced instruction
+        0xC3, 0x00, 0x00
+    ];
+    // The game moves the pointer back when it is outside the picture. Above it, this code only sets the vertical position to 0.
+    private static readonly byte[] TitleBar =
+    [
+        0x56, 0x83, 0xEC, 0x08,             // push esi; sub esp, 8
+        0x8B, 0x35, 0xC4, 0xFC, 0x99, 0x00, // mov esi, [rasterizer]
+        0x68, 0x00, 0x00, 0x00, 0x00,       // push "user32.dll", filled in below
+        0xFF, 0x15, 0x88, 0x30, 0x7E, 0x00, // call [GetModuleHandleA]
+        0x68, 0x00, 0x00, 0x00, 0x00,       // push "GetCursorPos", filled in below
+        0x50,                               // push eax
+        0xFF, 0x15, 0x80, 0x30, 0x7E, 0x00, // call [GetProcAddress]
+        0x54, 0xFF, 0xD0,                   // push esp; call eax
+        0x8B, 0x0D, 0xD4, 0xFC, 0x99, 0x00, // mov ecx, [window]
+        0xFF, 0x15, 0x2C, 0x47, 0x7E, 0x00, // call [GEWindow::GetClientOriginOnscreen]
+        0xD9, 0x40, 0x04,                   // fld dword [eax+4]
+        0xDB, 0x44, 0x24, 0x04,             // fild dword [esp+4]
+        0xDE, 0xD9, 0xDF, 0xE0, 0x9E,       // fcompp; fnstsw ax; sahf
+        0x72, 0x0C,                         // jb above
+        0x8B, 0xCE, 0x8B, 0x06,             // mov ecx, esi; mov eax, [esi]
+        0xFF, 0x90, 0x3C, 0x02, 0x00, 0x00, // call [eax+23Ch] (UpdateMouse)
+        0xEB, 0x04,                         // jmp done
+        0x83, 0x66, 0x40, 0x00,             // above: and dword [esi+40h], 0
+        0x83, 0xC4, 0x08, 0x5E, 0xC3,       // done: add esp, 8; pop esi; ret
+        .. "user32.dll\0GetCursorPos\0\0"u8
+    ];
+    private const int LibraryNameAddress = 11;
+    private const int FunctionNameAddress = 22;
+    private const int LibraryName = 83;
+    private const int FunctionName = 94;
     private const uint StockLoadingHeight = 0xE0010000;
     private const uint StockLoadingWidth = 0x80020000;
     private const uint StockIntroBranch = 0x0F842E02;
+    private const uint StockDetectionBranch = 0x740DFF45;
     private const uint StockAspectBranch = 0x7509518B;
     private const uint StockColorDepthBranch = 0x741B83FE;
     private const uint StockVideoMemoryBranch = 0x74178BC6;
     private const uint StockBottomEdge = 0x8B86E400;
 
-    /// <summary>Two corrections are always included when the executable is known; everything else depends on the settings.</summary>
+    /// <summary>Some corrections are always included when the executable is known; everything else depends on the settings.</summary>
     public static IReadOnlyList<GameMemoryPatch> ForGame(string executable)
     {
         var preferences = GameCameraPreferences.Load();
         var loadingScreen = ChooseLoadingScreen(ReadScreenModes());
         var data = File.ReadAllBytes(executable);
         return [.. CreateInputRetry(data), .. loadingScreen is { } mode ? CreateLoadingScreen(data, mode.Width, mode.Height) : [],
+            .. GameResolution.IsSaved() ? CreateKeepResolution(data) : [],
             .. preferences.Enabled ? Create(data, preferences) : [], .. preferences.Widescreen ? CreateWidescreen(data, preferences.ReplacesDirect3D) : [],
-            .. preferences.SkipIntros ? CreateSkipIntros(data) : []];
+            .. preferences.SkipIntros ? CreateSkipIntros(data) : [], .. preferences.WindowMode ? CreateTitleBar(data) : [],
+            .. GameMod.Load(Path.GetDirectoryName(executable)!, data)];
     }
 
     public static IReadOnlyList<GameMemoryPatch> Create(byte[] executable, GameCameraPreferences preferences)
@@ -153,6 +203,18 @@ internal static class GameCameraPatch
     }
 
     /// <summary>
+    /// Keeps the saved resolution when the graphics card appears to have changed, which also happens when dgVoodoo2 is turned
+    /// on or off. The original game then selects a small one with 16 bits. An unknown executable is started unchanged.
+    /// </summary>
+    public static IReadOnlyList<GameMemoryPatch> CreateKeepResolution(byte[] executable)
+    {
+        if (FindValues(executable, DetectionPrefix, 1) is not { } branch ||
+            BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(branch)) != StockDetectionBranch) return [];
+        // The jump goes behind the three instructions that store the new resolution.
+        return [new(ToRva(executable, branch), StockDetectionBranch, 0x741EFF45)];
+    }
+
+    /// <summary>
     /// Lets the game take over mouse and keyboard again when that failed. Windows only allows it for the foreground window.
     /// The original game tries it once when its menu opens; after a failure it marks both as suspended and ignores
     /// them until the next window switch. An unknown executable is started unchanged.
@@ -177,6 +239,46 @@ internal static class GameCameraPatch
         Add(call, patched);
         // The mouse is skipped only while the game is deactivated, not while the mouse is suspended. Reading it then resumes it.
         Add(start + MouseCheck, [0x80, 0x7E, 0x6E, 0x00]);
+        return patches;
+    }
+
+    /// <summary>
+    /// Lets the mouse reach the title bar in window mode: the game shares the mouse with Windows, and does not move the
+    /// pointer back while it is above the picture. An unknown executable is started unchanged.
+    /// </summary>
+    public static IReadOnlyList<GameMemoryPatch> CreateTitleBar(byte[] executable)
+    {
+        if (FindValues(executable, InputRefresh, 5) is not { } refresh || FindValues(executable, InputCreated, 10) is not { } check ||
+            FindFreeCode(executable, TitleBarOffset + TitleBar.Length) is not { } free) return [];
+        var update = refresh - InputRefresh.Length + MouseUpdate;
+        var created = Array.IndexOf(executable, (byte)0xB9, check, 24);
+        if (created < 0 || !executable.AsSpan(created, 5).SequenceEqual((ReadOnlySpan<byte>)[0xB9, 0x00, 0x00, 0x01, 0x00]) ||
+            !executable.AsSpan(update, 14).SequenceEqual((ReadOnlySpan<byte>)[0x8B, 0x0D, 0xC4, 0xFC, 0x99, 0x00, 0x8B, 0x01, 0xFF, 0x90, 0x3C, 0x02, 0x00, 0x00])) return [];
+        var patches = new List<GameMemoryPatch>();
+        void Add(int offset, ReadOnlySpan<byte> bytes)
+        {
+            for (var index = 0; index < bytes.Length; index += sizeof(uint))
+                patches.Add(new(ToRva(executable, offset + index), BinaryPrimitives.ReadUInt32BigEndian(executable.AsSpan(offset + index)),
+                    BinaryPrimitives.ReadUInt32BigEndian(bytes[index..])));
+        }
+        void AddCall(int offset, int target, ReadOnlySpan<byte> rest)
+        {
+            var call = new byte[8];
+            call[0] = 0xE8;
+            BinaryPrimitives.WriteInt32LittleEndian(call.AsSpan(1), (int)(ToRva(executable, target) - ToRva(executable, offset) - 5));
+            rest.CopyTo(call.AsSpan(5));
+            Add(offset, call);
+        }
+        using var reader = new PEReader(new MemoryStream(executable, writable: false));
+        var titleBar = (byte[])TitleBar.Clone();
+        var address = (uint)reader.PEHeaders.PEHeader!.ImageBase + ToRva(executable, free + TitleBarOffset);
+        BinaryPrimitives.WriteUInt32LittleEndian(titleBar.AsSpan(LibraryNameAddress), address + LibraryName);
+        BinaryPrimitives.WriteUInt32LittleEndian(titleBar.AsSpan(FunctionNameAddress), address + FunctionName);
+        Add(free + ShareMouseOffset, ShareMouse);
+        Add(free + TitleBarOffset, titleBar);
+        AddCall(created, free + ShareMouseOffset, executable.AsSpan(created + 5, 3));
+        // JMP and NOP skip the rest of the replaced call.
+        AddCall(update, free + TitleBarOffset, [0xEB, 0x07, 0x90]);
         return patches;
     }
 
@@ -236,8 +338,9 @@ internal static class GameCameraPatch
     private static extern bool EnumDisplaySettings(string? device, int index, ref DisplayMode mode);
 
     /// <summary>Hands the patches to a bundled native launcher.</summary>
-    public static void AddTo(System.Diagnostics.ProcessStartInfo launcher, IReadOnlyList<GameMemoryPatch> patches)
+    public static void AddTo(System.Diagnostics.ProcessStartInfo launcher, string executable, IReadOnlyList<GameMemoryPatch> patches)
     {
+        GameWindow.AddCompatibility(launcher, executable);
         if (patches.Count == 0) launcher.Environment.Remove(EnvironmentVariable);
         else launcher.Environment[EnvironmentVariable] = Encode(patches);
     }
@@ -248,7 +351,7 @@ internal static class GameCameraPatch
     /// <summary>Starts the game suspended, applies the patches, and lets it run.</summary>
     public static void Launch(string executable, string workingDirectory, IReadOnlyList<GameMemoryPatch> patches)
     {
-        using var game = SuspendedProcess.Start(executable, workingDirectory);
+        using var game = GameWindow.WithCompatibility(executable, () => SuspendedProcess.Start(executable, workingDirectory));
         game.Apply(patches);
         game.Resume();
     }
@@ -333,6 +436,11 @@ internal static class GameCameraPatch
         byte[] introCode = [.. IntroPrefix, 0x0F, 0x84, 0x2E, 0x02, 0x00, 0x00];
         introCode.CopyTo(intro, 0x340);
         Require(Encode(CreateSkipIntros(intro)) == "0000114E:0F842E02:90E92E02", "The intro patch must map to its loaded address.");
+        var detection = (byte[])executable.Clone();
+        byte[] detectionCode = [.. DetectionPrefix, 0x74, 0x0D, 0xFF, 0x45, 0xF0];
+        detectionCode.CopyTo(detection, 0x340);
+        Require(Encode(CreateKeepResolution(detection)) == "0000114B:740DFF45:741EFF45" && CreateKeepResolution(executable).Count == 0,
+            "The resolution patch must map to its loaded address.");
         var loading = (byte[])executable.Clone();
         byte[] loadingCode = [.. LoadingScreenPrefix, 0xE0, 0x01, 0x00, 0x00, 0x68, 0x80, 0x02, 0x00, 0x00, 0xE8, 0x68, 0xE1, 0xFF, 0xFF];
         loadingCode.CopyTo(loading, 0x340);
@@ -347,6 +455,10 @@ internal static class GameCameraPatch
         Require(Encode(CreateInputRetry(input)) == "00001200:00000000:807E6E00;00001204:00000000:750D8079;00001208:00000000:08007407;" +
             "0000120C:00000000:518B01FF;00001210:00000000:5010598B;00001214:00000000:01FF600C;0000114A:8B01FF50:E8B10000;0000114E:0CA1C4FC:00A1C4FC;" +
             "00001167:80790800:807E6E00", "The input patches must map to their loaded addresses.");
+        Require(TitleBar.AsSpan(LibraryName).StartsWith("user32.dll\0"u8) && TitleBar.AsSpan(FunctionName).StartsWith("GetCursorPos\0"u8) &&
+            TitleBar[LibraryNameAddress - 1] == 0x68 && TitleBar[FunctionNameAddress - 1] == 0x68 && TitleBar.Length % 4 == 0 && ShareMouse.Length % 4 == 0 &&
+            KeyboardRetry.Length <= ShareMouseOffset && ShareMouseOffset + ShareMouse.Length <= TitleBarOffset, "The added code must match its layout.");
+        Require(CreateTitleBar(executable).Count == 0, "An unknown executable must start unchanged.");
         Require(CreateInputRetry(executable).Count == 0, "An unknown executable must start unchanged.");
         Require(CreateLoadingScreen(executable, 800, 600).Count == 0, "An unknown executable must start unchanged.");
         Require(ChooseLoadingScreen([(1920, 1080), (640, 480), (800, 600)]) is null && ChooseLoadingScreen([]) is null &&

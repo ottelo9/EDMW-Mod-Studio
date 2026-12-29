@@ -52,7 +52,8 @@ inline bool ParseLaunchPatches(const std::wstring& text, std::vector<LaunchPatch
 // Reads and removes the variable, so the game does not inherit it.
 inline bool TakeLaunchPatches(std::vector<LaunchPatch>& patches) {
     patches.clear();
-    wchar_t buffer[2048];
+    // The longest value that Windows allows for a variable.
+    static wchar_t buffer[32768];
     const DWORD length = GetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES", buffer, _countof(buffer));
     if (length == 0) return true;
     SetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES", nullptr);

@@ -249,7 +249,7 @@ internal sealed class OnlineGameTrafficBridge : IAsyncDisposable
             start.Environment["EDMW_RELAY_MODE"] = "menu";
             start.Environment["EDMW_RELAY_EVENT_PIPE"] = eventPipeName;
             start.Environment["EDMW_RELAY_STATUS_PIPE"] = statusPipeName;
-            Generation.GameCameraPatch.AddTo(start, camera);
+            Generation.GameCameraPatch.AddTo(start, executable, camera);
             var launcher = Process.Start(start) ?? throw new InvalidOperationException("Windows could not start the relay launcher.");
             var bridge = new OnlineGameTrafficBridge(client, pipe, eventPipe, statusPipe, launcher, tcpProxyListener, sessionDirectory,
                 "menu");

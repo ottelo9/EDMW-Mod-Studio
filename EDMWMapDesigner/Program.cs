@@ -325,10 +325,12 @@ internal static class Program
         try
         {
             GameCameraPatch.Verify();
+            GameMod.Verify();
             GraphicsFiles.Verify();
             DgVoodooPackage.Verify();
             DxvkSupport.Verify();
             GameResolution.Verify();
+            GameWindow.Verify();
             Networking.AppUpdater.Verify();
             Generation.GameCdKey.Verify();
             Generation.GameFocus.Verify();

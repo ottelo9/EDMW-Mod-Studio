@@ -1770,6 +1770,124 @@ internal sealed class MedievalTabButton : Button
     }
 }
 
+/// <summary>A switch with several positions, of which exactly one is selected. It looks like MedievalToggleSwitch.</summary>
+internal sealed class MedievalChoiceSwitch : Control
+{
+    private int _selectedIndex;
+    private bool _hovered;
+
+    public MedievalChoiceSwitch(params string[] choices)
+    {
+        Choices = choices;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                 ControlStyles.SupportsTransparentBackColor | ControlStyles.Selectable | ControlStyles.ResizeRedraw, true);
+        BackColor = Color.Transparent;
+        AutoSize = true;
+        TabStop = true;
+        Cursor = Cursors.Hand;
+        AccessibleRole = AccessibleRole.Slider;
+        AccessibleDescription = Choices[0];
+    }
+
+    public IReadOnlyList<string> Choices { get; }
+
+    public event EventHandler? SelectedIndexChanged;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public int SelectedIndex
+    {
+        get => _selectedIndex;
+        set
+        {
+            value = Math.Clamp(value, 0, Choices.Count - 1);
+            if (value == _selectedIndex) return;
+            _selectedIndex = value;
+            AccessibleDescription = Choices[value];
+            Invalidate();
+            SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public override Size GetPreferredSize(Size proposedSize)
+    {
+        var textSize = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        return new Size(textSize.Width + ScaleLogical(12) + ChoiceWidths().Sum() + Padding.Horizontal,
+            Math.Max(textSize.Height, ScaleLogical(27)) + ScaleLogical(4) + Padding.Vertical);
+    }
+
+    private int[] ChoiceWidths()
+    {
+        using var font = MedievalTheme.UiFont(7.5f, FontStyle.Bold);
+        return [.. Choices.Select(choice => Math.Max(ScaleLogical(41), ScaleLogical(20) +
+            TextRenderer.MeasureText(choice, font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width))];
+    }
+
+    private Rectangle[] ChoiceBounds()
+    {
+        var widths = ChoiceWidths();
+        var height = ScaleLogical(25);
+        var left = Width - Padding.Right - widths.Sum();
+        var bounds = new Rectangle[widths.Length];
+        for (var index = 0; index < widths.Length; left += widths[index++]) bounds[index] = new(left, (Height - height) / 2, widths[index], height);
+        return bounds;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var bounds = ChoiceBounds();
+        var track = Rectangle.Union(bounds[0], bounds[^1]);
+        TextRenderer.DrawText(e.Graphics, Text, Font, Rectangle.FromLTRB(Padding.Left, 0, track.Left - ScaleLogical(10), Height),
+            Enabled ? ForeColor : MedievalTheme.TextMuted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        using var background = new SolidBrush(MedievalTheme.Input);
+        // Like OFF and ON of the two-way switch: the first position is the inactive one.
+        using var active = new SolidBrush(!Enabled ? MedievalTheme.Border : _selectedIndex > 0 ? MedievalTheme.Gold : MedievalTheme.SurfaceRaised);
+        using var border = new Pen(!Enabled ? MedievalTheme.Border : _hovered || Focused ? MedievalTheme.GoldBright : MedievalTheme.BorderStrong);
+        using var font = MedievalTheme.UiFont(7.5f, FontStyle.Bold);
+        e.Graphics.FillRectangle(background, track);
+        e.Graphics.FillRectangle(active, bounds[_selectedIndex]);
+        e.Graphics.DrawRectangle(border, track.X, track.Y, track.Width - 1, track.Height - 1);
+        for (var index = 0; index < bounds.Length; index++)
+        {
+            if (index > 0) e.Graphics.DrawLine(border, bounds[index].Left, track.Top, bounds[index].Left, track.Bottom - 1);
+            var color = !Enabled || index != _selectedIndex ? MedievalTheme.TextMuted : index > 0 ? Color.FromArgb(28, 20, 10) : MedievalTheme.Text;
+            TextRenderer.DrawText(e.Graphics, Choices[index], font, bounds[index], color,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+        if (Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(track, -2, -2));
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+        Focus();
+        var index = Array.FindIndex(ChoiceBounds(), bounds => bounds.Contains(e.Location));
+        if (index >= 0) SelectedIndex = index;
+    }
+
+    protected override bool IsInputKey(Keys keyData) => keyData is Keys.Left or Keys.Right || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.KeyCode is not (Keys.Left or Keys.Right)) return;
+        SelectedIndex += e.KeyCode == Keys.Right ? 1 : -1;
+        e.Handled = true;
+    }
+
+    protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+
+    protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+    protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+
+    protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hovered = true; Invalidate(); }
+
+    protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hovered = false; Invalidate(); }
+
+    private int ScaleLogical(int value) => Math.Max(1, MedievalTheme.Scaled(value));
+}
+
 internal sealed class MedievalToggleSwitch : CheckBox
 {
     private bool _hovered;

@@ -26,7 +26,7 @@ internal static class CivilizationEffectsLauncher
                     }
                 }
                 // Without chosen options, a game that needs administrator rights still starts, only without the corrections.
-                catch (UnauthorizedAccessException) when (!preferences.Enabled && !preferences.Widescreen && !preferences.SkipIntros) { }
+                catch (UnauthorizedAccessException) when (!preferences.Enabled && !preferences.Widescreen && !preferences.SkipIntros && !Generation.GameMod.IsInstalled(gamePath)) { }
                 using var game = Process.Start(new ProcessStartInfo(executable) { WorkingDirectory = gamePath, UseShellExecute = true })
                     ?? throw new InvalidOperationException("Windows did not start EDMW.");
                 return;
@@ -59,7 +59,7 @@ internal static class CivilizationEffectsLauncher
             };
             start.ArgumentList.Add(Path.GetFullPath(executable));
             start.ArgumentList.Add(config);
-            Generation.GameCameraPatch.AddTo(start, camera);
+            Generation.GameCameraPatch.AddTo(start, executable, camera);
             using var launcher = Process.Start(start) ?? throw new InvalidOperationException("Windows did not start the runtime launcher.");
             // Native waits are bounded; completion means the hook was installed
             // before the game was resumed, not merely that a helper was started.
