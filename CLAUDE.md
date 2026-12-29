@@ -215,7 +215,7 @@ The additional units and the improved computer player are a separate mod. Its co
 
 - A mod places `Data\edmw-mod.json`: `version` (1), `name`, `executable` (SHA-256 of the supported file) and `patches`, each with `offset` (hexadecimal, file offset and relative address are the same) and `bytes` (hexadecimal). They are applied to the memory of the game at every start from Mod Studio, never to the file.
 - A damaged file, another executable or overlapping changes stop the start with a message, because a game without the changes would be out of sync with the others. Mod Studio does not check whether all players have the same mod.
-- With a mod there can be several hundred patches. `native/Common/LaunchPatches.h` therefore reads up to 32767 characters, and `GameMod` allows 1100 patches; launchers built before this change reject the longer list.
+- With a mod there can be several hundred patches. A variable holds at most 32767 characters, so `GameCameraPatch.AddTo` puts 1200 patches into each of up to eight (`EDMW_STUDIO_PATCHES`, `_2` to `_8`), and `native/Common/LaunchPatches.h` reads them all. `GameMod` allows 8000 patches; up to version 1.6.0 it was 1100.
 - `GameMod.MapTypeOffset` is part of the maps and stays in Mod Studio: without a mod it has no effect.
 - `modVersion` and `description` are optional texts for the list of mods.
 
@@ -228,7 +228,13 @@ The additional units and the improved computer player are a separate mod. Its co
 - Civilization edits change the same tables as a mod, and their backups belong to one folder. A copy is therefore refused while such edits are installed in the original. Saved games, logs and the placed graphics files are not copied.
 - From a ZIP, only `Data/` is unpacked (also from a folder inside the ZIP, as in a download from GitHub). Programs and paths outside the folder are refused.
 - The check number covers `edmw-mod.json`, `Data\db` without tables for menus and sounds, and `Data\units`. The online start sends it with `LaunchClient` and `GameReady`: a player with another mod is asked before the start, and the host sees a warning. Older versions of Mod Studio send nothing.
-- `--verify-mods <folder>` checks the window; with `<zip> <game> <existing copy>` behind it, it adds a real mod in that folder and compares the numbers. Tried on 2026-12-29: choosing the original and a mod in the window, starting the game from Mod Studio each time, and a match with the mod, whose changes were all in the memory of the game. Not tried yet: the comparison between two PCs, and a mod with online play or runtime effects.
+- `--verify-mods <folder>` checks the window; with `<zip> <game> <existing copy>` behind it, it adds a real mod in that folder and compares the numbers. Tried on 2026-12-29: choosing the original and a mod in the window, starting the game from Mod Studio each time, and a match with the mod, whose changes were all in the memory of the game. Tried on one PC later that day: a match with the mod and runtime effects (8154 patches in seven variables, health and research bonus seen in the log), the online start with 128 and with 7096 patches (all in memory), and both messages about different mods, with the second player simulated. Not tried: a match between two PCs.
+
+### Checks with a running game
+
+- Only one game runs on a PC. `--verify-online-game-start` starts two and therefore stops with "The operation has timed out" for the second player, also without a mod.
+- Without an active monitor (`nvidia-smi --query-gpu=display_active` shows Disabled), the window of the game stays white and black, with and without DXVK, but the game runs normally.
+- UI Automation cannot press the cards on the start screen; a mouse click can.
 
 ## Input focus at game start
 

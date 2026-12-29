@@ -19,8 +19,8 @@ internal static class GameMod
     public const int MapTypeOffset = 100;
     private const int FormatVersion = 1;
     internal const int MaximumFileSize = 1024 * 1024;
-    // The native launchers read a list of limited length; see LaunchPatches.h. Mod Studio needs some of it itself.
-    private const int MaximumPatches = 1100;
+    // The native launchers read up to 9600 changes; see LaunchPatches.h. Mod Studio needs some of them itself.
+    private const int MaximumPatches = 8000;
 
     // File offset and address relative to the image are the same in the supported executable.
     private sealed record Change(string? Offset, string? Bytes);
@@ -108,6 +108,11 @@ internal static class GameMod
         const string valid = """{"offset":"000010","bytes":"AABBCCDDEE"}""";
         if (!Read(Text(valid), executable).SequenceEqual([new(0x10, 0x10111213, 0xAABBCCDD), new(0x14, 0x14151617, 0xEE151617)]))
             throw new InvalidOperationException("The changes of a mod were not read correctly.");
+        var large = new byte[(MaximumPatches + 2) * sizeof(uint)];
+        string Long(int patches) => Text($$"""{"offset":"0","bytes":"{{new string('A', patches * 8)}}"}""", 1, Convert.ToHexString(SHA256.HashData(large)));
+        if (Read(Long(MaximumPatches), large).Count != MaximumPatches) throw new InvalidOperationException("A large mod was not read completely.");
+        try { Read(Long(MaximumPatches + 1), large); throw new InvalidOperationException("A mod with too many changes was accepted."); }
+        catch (InvalidDataException) { }
         foreach (var text in new[]
         {
             "{", "{}", "null", Text(valid, 2), Text(valid, 1, new string('0', 64)), Text("null"),

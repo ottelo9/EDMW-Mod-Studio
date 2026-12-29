@@ -1,7 +1,8 @@
 #pragma once
 // Applies small, verified data patches to a game process that was created suspended.
 // Mod Studio passes them in EDMW_STUDIO_PATCHES as "RVA:EXPECTED:VALUE;..." with
-// hexadecimal four-byte fields in file byte order. The executable on disk is not changed.
+// hexadecimal four-byte fields in file byte order. Longer lists continue in EDMW_STUDIO_PATCHES_2
+// to EDMW_STUDIO_PATCHES_8. The executable on disk is not changed.
 #include <windows.h>
 #include <winternl.h>
 #include <cstdint>
@@ -49,15 +50,23 @@ inline bool ParseLaunchPatches(const std::wstring& text, std::vector<LaunchPatch
     return true;
 }
 
-// Reads and removes the variable, so the game does not inherit it.
+// Reads and removes the variables, so the game does not inherit them.
 inline bool TakeLaunchPatches(std::vector<LaunchPatch>& patches) {
     patches.clear();
     // The longest value that Windows allows for a variable.
     static wchar_t buffer[32768];
-    const DWORD length = GetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES", buffer, _countof(buffer));
-    if (length == 0) return true;
-    SetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES", nullptr);
-    return length < _countof(buffer) && ParseLaunchPatches(std::wstring(buffer, length), patches);
+    bool valid = true;
+    for (int part = 1; part <= 8; ++part) {
+        std::wstring name = L"EDMW_STUDIO_PATCHES";
+        if (part > 1) name += L"_" + std::to_wstring(part);
+        const DWORD length = GetEnvironmentVariableW(name.c_str(), buffer, _countof(buffer));
+        if (length == 0) continue;
+        SetEnvironmentVariableW(name.c_str(), nullptr);
+        std::vector<LaunchPatch> next;
+        if (length >= _countof(buffer) || !ParseLaunchPatches(std::wstring(buffer, length), next)) valid = false;
+        else patches.insert(patches.end(), next.begin(), next.end());
+    }
+    return valid;
 }
 
 inline bool ApplyLaunchPatches(HANDLE process, const std::vector<LaunchPatch>& patches) {

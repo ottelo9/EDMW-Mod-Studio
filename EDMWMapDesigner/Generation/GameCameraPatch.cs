@@ -16,6 +16,9 @@ internal static class GameCameraPatch
 {
     // Must match TakeLaunchPatches in native/Common/LaunchPatches.h.
     private const string EnvironmentVariable = "EDMW_STUDIO_PATCHES";
+    // Windows allows 32767 characters for a variable, and a patch takes 27. More patches go into EDMW_STUDIO_PATCHES_2 and so on.
+    private const int PatchesPerVariable = 1200;
+    private const int MaximumVariables = 8;
     private const string TurnOffHint = " Turn off Custom camera, Widescreen resolutions and Skip intros in Settings to start the game without them.";
     private const float StockSoundDistance = 35f;
     private const float SoundFadeStart = 27f / 35f;
@@ -341,9 +344,18 @@ internal static class GameCameraPatch
     public static void AddTo(System.Diagnostics.ProcessStartInfo launcher, string executable, IReadOnlyList<GameMemoryPatch> patches)
     {
         GameWindow.AddCompatibility(launcher, executable);
-        if (patches.Count == 0) launcher.Environment.Remove(EnvironmentVariable);
-        else launcher.Environment[EnvironmentVariable] = Encode(patches);
+        var parts = Split(patches);
+        for (var index = 0; index < MaximumVariables; index++)
+        {
+            var name = index == 0 ? EnvironmentVariable : $"{EnvironmentVariable}_{index + 1}";
+            if (index < parts.Count) launcher.Environment[name] = parts[index];
+            else launcher.Environment.Remove(name);
+        }
     }
+
+    private static IReadOnlyList<string> Split(IReadOnlyList<GameMemoryPatch> patches) =>
+        patches.Count > PatchesPerVariable * MaximumVariables ? throw new InvalidDataException("There are too many changes for the game.") :
+        [.. patches.Chunk(PatchesPerVariable).Select(part => Encode(part))];
 
     internal static string Encode(IReadOnlyList<GameMemoryPatch> patches) => string.Join(';',
         patches.Select(patch => $"{patch.Rva:X8}:{patch.Expected:X8}:{patch.Value:X8}"));
@@ -459,6 +471,10 @@ internal static class GameCameraPatch
             TitleBar[LibraryNameAddress - 1] == 0x68 && TitleBar[FunctionNameAddress - 1] == 0x68 && TitleBar.Length % 4 == 0 && ShareMouse.Length % 4 == 0 &&
             KeyboardRetry.Length <= ShareMouseOffset && ShareMouseOffset + ShareMouse.Length <= TitleBarOffset, "The added code must match its layout.");
         Require(CreateTitleBar(executable).Count == 0, "An unknown executable must start unchanged.");
+        var many = Enumerable.Range(0, PatchesPerVariable * 2 + 1).Select(index => new GameMemoryPatch((uint)index * 4, 0, uint.MaxValue)).ToArray();
+        var parts = Split(many);
+        Require(Split([]).Count == 0 && parts.Count == 3 && parts.All(part => part.Length < 32767) && string.Join(';', parts) == Encode(many),
+            "Many changes must be split over several variables.");
         Require(CreateInputRetry(executable).Count == 0, "An unknown executable must start unchanged.");
         Require(CreateLoadingScreen(executable, 800, 600).Count == 0, "An unknown executable must start unchanged.");
         Require(ChooseLoadingScreen([(1920, 1080), (640, 480), (800, 600)]) is null && ChooseLoadingScreen([]) is null &&

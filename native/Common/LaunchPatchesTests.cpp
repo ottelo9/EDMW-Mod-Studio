@@ -8,13 +8,27 @@ const volatile uint8_t kTarget[4] = { 0xD7, 0xA3, 0x28, 0xC1 };
 
 int wmain(int argc, wchar_t**) {
     if (argc == 2) {
-        if (GetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES", nullptr, 0) != 0) return 3;
+        if (GetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES", nullptr, 0) != 0 ||
+            GetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES_2", nullptr, 0) != 0) return 3;
         return kTarget[0] == 0x00 && kTarget[1] == 0x00 && kTarget[2] == 0xF0 && kTarget[3] == 0xC1 ? 42 : 4;
     }
     std::vector<edmw::LaunchPatch> patches;
     if (!edmw::TakeLaunchPatches(patches) || !patches.empty()) { printf("Missing patches must be a no-op.\n"); return 1; }
     for (const wchar_t* invalid : { L"1", L"00000000:00000000:0000000G", L"00000000:00000000:00000000,", L"00000000-00000000:00000000" })
         if (edmw::ParseLaunchPatches(invalid, patches)) { printf("An invalid patch was accepted.\n"); return 1; }
+
+    // A long list is split over several variables. An invalid part makes the whole list invalid, and all parts are removed.
+    std::wstring part;
+    for (int index = 0; index < 1200; ++index) part += index ? L";00000000:00000000:00000001" : L"00000000:00000000:00000001";
+    for (const bool valid : { true, false }) {
+        if (!SetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES", part.c_str()) || !SetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES_2", valid ? part.c_str() : L"1") ||
+            !SetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES_8", L"00000008:00000000:00000002")) return 1;
+        const bool taken = edmw::TakeLaunchPatches(patches);
+        if (taken != valid || (valid && (patches.size() != 2401 || patches.back().rva != 8 || patches.back().value[3] != 2)) ||
+            GetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES_2", nullptr, 0) != 0 || GetEnvironmentVariableW(L"EDMW_STUDIO_PATCHES_8", nullptr, 0) != 0) {
+            printf("A long list of patches was not read correctly.\n"); return 1;
+        }
+    }
 
     wchar_t path[MAX_PATH];
     if (!GetModuleFileNameW(nullptr, path, _countof(path))) return 1;
