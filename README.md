@@ -6,6 +6,8 @@ EDMW Mod Studio is a Windows tool for creating maps and civilization edits for *
 
 ## Changes in this fork
 
+- Adds a [mod launcher](#mods) that installs mods, switches between them, and starts the game with the chosen one.
+- Adds an optional window mode with a choice of sizes.
 - Fixes a startup crash that occurs when the toolbar does not fit the initial window width.
 - Starts in a normal window instead of maximized.
 - Finds the game on any local drive, and adds a Settings button to the start page.
@@ -28,6 +30,17 @@ These changes were made with Claude, Anthropic's AI assistant.
 
 The self-contained executable runs on 64-bit Windows 10 or later. A compatible game installation is required for game data, installation, and gameplay features.
 
+## Mods
+
+**Mods** on the start page turns Mod Studio into a mod launcher for the game:
+
+- Add a mod from a ZIP file or a folder. Each mod gets its own copy of the game, and the original game stays unchanged.
+- Switch between the mods and the game without a mod with a few clicks, and start the game from Mod Studio.
+- A mod can replace game files and change the running game in memory. `Empires_DMW.exe` is not modified.
+- A check number shows whether all players have the same mod. In online rooms, Mod Studio compares the mods itself.
+
+Mod Studio contains no mods. The [wiki](https://github.com/ottelo9/EDMW-Mod-Studio/wiki/Mods) explains how to use and make one.
+
 ## German language patch
 
 The GOG version of the game is English only. A [German patch with texts and speech](https://www.compiware-forum.de/downloads/file/264-empires-dawn-of-the-modern-world-deutsch-patch/#overview) is available from the Compiware forum. It is a separate download that is neither included in nor maintained by this project, and it has not been tested with every Mod Studio feature.
@@ -38,6 +51,7 @@ The GOG version of the game is English only. A [German patch with texts and spee
 - Use standard brushes or any of the 50 US state silhouettes.
 - Edit supported civilization data, assets, and custom effects.
 - Preview game models, textures, player colors, and animation clips.
+- Install mods, switch between them, and start the game with the chosen one.
 - Collaborate on maps and share map or civilization packages over a LAN or with online friends.
 - Optionally zoom the in-game camera further out when launching from Mod Studio, without changing the game files.
 - Manage installed content from Home, including sharing, merge/unmerge, and uninstall actions.
