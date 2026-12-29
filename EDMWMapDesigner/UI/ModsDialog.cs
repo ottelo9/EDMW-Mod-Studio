@@ -9,6 +9,7 @@ internal sealed class ModsDialog : Form
     private readonly Func<string?> _selected;
     private readonly Action<string> _select;
     private readonly Func<bool> _gameRunning;
+    private readonly Func<IWin32Window, InstalledMod, Task>? _share;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ListView _list = new()
     {
@@ -21,14 +22,17 @@ internal sealed class ModsDialog : Form
     private readonly Button _addZip;
     private readonly Button _addFolder;
     private readonly Button _remove;
+    private readonly Button _shareLan;
     private bool _busy;
     private bool _verificationMode;
 
     /// <param name="selected">The game folder that Mod Studio uses now.</param>
     /// <param name="select">Makes a folder the game folder.</param>
-    internal ModsDialog(ModLibrary library, Func<string?> selected, Action<string> select, Func<bool> gameRunning)
+    /// <param name="share">Offers a mod to the other PCs in the local network.</param>
+    internal ModsDialog(ModLibrary library, Func<string?> selected, Action<string> select, Func<bool> gameRunning,
+        Func<IWin32Window, InstalledMod, Task>? share = null)
     {
-        (_library, _selected, _select, _gameRunning) = (library, selected, select, gameRunning);
+        (_library, _selected, _select, _gameRunning, _share) = (library, selected, select, gameRunning, share);
         Text = "Mods";
         ClientSize = new Size(680, 430);
         StartPosition = FormStartPosition.CenterParent;
@@ -54,14 +58,14 @@ internal sealed class ModsDialog : Form
         layout.Controls.Add(_list, 0, 1);
         layout.Controls.Add(_details, 0, 2);
         layout.Controls.Add(_status, 0, 3);
-        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1, Margin = Padding.Empty, BackColor = Color.Transparent };
+        var actions = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, RowCount = 1, Margin = Padding.Empty, BackColor = Color.Transparent };
         actions.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        foreach (var width in new[] { 116, 126, 100 }) actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, width));
+        foreach (var width in new[] { 112, 122, 98, 140 }) actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, width));
         actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 122));
         Button Action(string text, int column, Action click)
         {
-            var button = new Button { Text = text, Dock = DockStyle.Fill, Margin = new Padding(0, 6, column == 4 ? 0 : 8, 2) };
+            var button = new Button { Text = text, Dock = DockStyle.Fill, Margin = new Padding(0, 6, column == 5 ? 0 : 8, 2) };
             MedievalTheme.StyleSecondaryButton(button);
             button.Click += (_, _) => click();
             actions.Controls.Add(button, column, 0);
@@ -70,7 +74,8 @@ internal sealed class ModsDialog : Form
         _addZip = Action("Add ZIP…", 0, () => _ = AddZipAsync());
         _addFolder = Action("Add folder…", 1, AddFolder);
         _remove = Action("Remove", 2, Remove);
-        _use = Action("Use", 4, UseSelected);
+        _shareLan = Action("Share on LAN…", 3, () => _ = ShareAsync());
+        _use = Action("Use", 5, UseSelected);
         layout.Controls.Add(actions, 0, 4);
         _list.SelectedIndexChanged += (_, _) => ShowDetails();
         _list.ItemActivate += (_, _) => UseSelected();
@@ -143,6 +148,7 @@ internal sealed class ModsDialog : Form
         _use.Enabled = !_busy && SelectedFolder is not null && !active && mod is not { Usable: false };
         _use.Text = active ? "In use" : "Use";
         _remove.Enabled = !_busy && mod is not null;
+        _shareLan.Enabled = !_busy && _share is not null && mod is { Usable: true };
         _addZip.Enabled = _addFolder.Enabled = !_busy;
     }
 
@@ -205,6 +211,29 @@ internal sealed class ModsDialog : Form
         if (added is null || IsDisposed) return;
         Reload(added);
         ShowStatus("The mod was added. Choose \"Use\" to play with it.");
+    }
+
+    private async Task ShareAsync()
+    {
+        if (!_shareLan.Enabled || SelectedMod is not { } mod) return;
+        SetBusy(true);
+        ShowStatus("Comparing the mod with the original game…");
+        try { await _share!(this, mod); }
+        catch (Exception error) when (IsExpected(error)) { if (!IsDisposed) ShowError(error.Message, "Could not share the mod"); }
+        finally
+        {
+            if (!IsDisposed)
+            {
+                SetBusy(false);
+                ShowStatus("");
+            }
+        }
+    }
+
+    /// <summary>Shows a mod that was added or updated from another PC while this window is open.</summary>
+    internal void RefreshMods()
+    {
+        if (!IsDisposed && !_busy) Reload(SelectedFolder);
     }
 
     private void Remove()
@@ -273,7 +302,7 @@ internal sealed class ModsDialog : Form
             var selected = original;
             var library = new ModLibrary(Path.Combine(root, "state", "mods.json"), root);
             library.AddFolder(modded);
-            using (var dialog = new ModsDialog(library, () => selected, folder => selected = folder, () => false)
+            using (var dialog = new ModsDialog(library, () => selected, folder => selected = folder, () => false, (_, _) => Task.CompletedTask)
                    { _verificationMode = true, StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000) })
             {
                 dialog.Show();
@@ -281,16 +310,21 @@ internal sealed class ModsDialog : Form
                 Require(dialog._list.Items[0].SubItems[3].Text == "Yes" && !dialog._use.Enabled && !dialog._remove.Enabled, "The original game must be in use and cannot be removed.");
                 dialog._list.Items[1].Selected = true;
                 Application.DoEvents();
-                Require(dialog._use.Enabled && dialog._remove.Enabled && dialog._details.Text.Contains("new age", StringComparison.Ordinal), "The mod cannot be chosen.");
+                Require(dialog._use.Enabled && dialog._remove.Enabled && dialog._shareLan.Enabled && dialog._details.Text.Contains("new age", StringComparison.Ordinal), "The mod cannot be chosen.");
                 dialog._use.PerformClick();
                 Pump(() => dialog._list.Items[1].SubItems[2].Text.Length == 9);
                 Require(ModLibrary.Same(selected, modded) && ModLibrary.Same(library.GameFolder, original) &&
                     dialog._list.Items[1].SubItems[3].Text == "Yes" && dialog._list.Items[0].SubItems[3].Text == "", "The mod was not chosen.");
-                foreach (var button in new[] { dialog._addZip, dialog._addFolder, dialog._remove, dialog._use })
+                foreach (var button in new[] { dialog._addZip, dialog._addFolder, dialog._remove, dialog._shareLan, dialog._use })
                     Require(button.Parent!.ClientRectangle.Contains(button.Bounds) &&
                         TextRenderer.MeasureText(button.Text, button.Font).Width <= button.Width, $"The button {button.Text} does not fit.");
                 Snapshot(dialog, "mods.png");
             }
+            var definition = $$"""{"version":1,"name":"Shared","modVersion":"1.0","executable":"{{Convert.ToHexString(System.Security.Cryptography.SHA256.HashData([0]))}}","patches":[]}""";
+            var shared = Game("Shared", definition);
+            var first = library.CreateShare(shared);
+            File.WriteAllText(Path.Combine(shared, "Data", "edmw-mod.json"), definition.Replace("1.0", "1.1", StringComparison.Ordinal));
+            ModLanReviewDialog.Verify(first, library.CreateShare(shared), library, original, Snapshot);
             using var main = new MainForm(verificationMode: true) { StartPosition = FormStartPosition.Manual, Location = new Point(-30000, -30000), ShowInTaskbar = false };
             main.Show();
             Application.DoEvents();

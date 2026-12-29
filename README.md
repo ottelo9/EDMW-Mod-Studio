@@ -36,6 +36,7 @@ The self-contained executable runs on 64-bit Windows 10 or later. A compatible g
 
 - Add a mod from a ZIP file or a folder. Each mod gets its own copy of the game, and the original game stays unchanged.
 - Switch between the mods and the game without a mod with a few clicks, and start the game from Mod Studio.
+- Share a mod with the other PCs in the local network. If they already have it, only its files are updated; saved games and own maps stay.
 - A mod can replace game files and change the running game in memory. `Empires_DMW.exe` is not modified.
 - A check number shows whether all players have the same mod. In online rooms, Mod Studio compares the mods itself.
 

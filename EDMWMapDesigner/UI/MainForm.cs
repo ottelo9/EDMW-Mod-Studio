@@ -461,6 +461,7 @@ public sealed partial class MainForm : Form
             if (_verificationMode) return;
             StartCivilizationLanReceiver();
             StartMapLanReceiver();
+            StartModLanReceiver();
             BeginInvoke(new Action(() =>
             {
                 FitWindowToWorkingArea();
@@ -3627,6 +3628,7 @@ public sealed partial class MainForm : Form
         _closingDesigner = true;
         _civilizationLanTransfer?.Dispose();
         _mapLanTransfer?.Dispose();
+        _modLanTransfer?.Dispose();
         _collaboration.Dispose();
         _onlineLifetime.Cancel();
         _online.GameIceSession.ControlFrameReceived -= OnlineGameControlFrameReceived;
@@ -3958,7 +3960,7 @@ public sealed partial class MainForm : Form
         mapLanRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92));
         var receiveMaps = new MedievalToggleSwitch
         {
-            Text = "Receive maps over LAN", AutoSize = true, Checked = _mapLanPreferences.ReceiveEnabled,
+            Text = "Receive maps and mods over LAN", AutoSize = true, Checked = _mapLanPreferences.ReceiveEnabled,
             ForeColor = MedievalTheme.Text, Margin = new Padding(0, 5, 0, 0)
         };
         StyleCheckBox(receiveMaps);
@@ -3987,6 +3989,7 @@ public sealed partial class MainForm : Form
             try { _mapLanPreferences.Save(); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { _status.Text = "LAN settings apply for this session."; }
             StartMapLanReceiver();
+            if (!_verificationMode) StartModLanReceiver();
             UpdateMapLanStatus();
         }
         UpdateMapLanStatus();

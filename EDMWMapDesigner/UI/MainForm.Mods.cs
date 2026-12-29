@@ -1,3 +1,5 @@
+using System.Net.Sockets;
+using EDMWMapDesigner.Civilizations;
 using EDMWMapDesigner.Generation;
 using EDMWMapDesigner.Networking;
 
@@ -11,10 +13,78 @@ public sealed partial class MainForm
         BackColor = Color.Transparent, Cursor = Cursors.Hand, UseMnemonic = false, AccessibleRole = AccessibleRole.PushButton
     };
 
+    private ModLanTransfer? _modLanTransfer;
+    private ModsDialog? _modsDialog;
+
     private void ShowMods()
     {
-        using (var dialog = new ModsDialog(ModLibrary.Default, FindGamePath, UseGameFolder, IsEdmwRunning)) dialog.ShowDialog(this);
+        using (_modsDialog = new ModsDialog(ModLibrary.Default, FindGamePath, UseGameFolder, IsEdmwRunning, ShareModAsync)) _modsDialog.ShowDialog(this);
+        _modsDialog = null;
         ShowActiveMod();
+    }
+
+    /// <summary>Receives mods together with maps; both use the same setting.</summary>
+    private void StartModLanReceiver()
+    {
+        _modLanTransfer?.Dispose();
+        _modLanTransfer = new ModLanTransfer(ReviewIncomingModAsync, Environment.MachineName);
+        if (!_mapLanPreferences.ReceiveEnabled) return;
+        try { _modLanTransfer.Start(); }
+        catch (Exception error) when (error is SocketException or IOException or InvalidOperationException)
+        { _status.Text = "Mods cannot be received over LAN: " + error.Message; }
+    }
+
+    private async Task ShareModAsync(IWin32Window owner, InstalledMod mod)
+    {
+        if (_modLanTransfer is not { } transfer) return;
+        var package = await Task.Run(() => ModLibrary.Default.CreateShare(mod.Folder));
+        if (_closingDesigner || IsDisposed) return;
+        using var dialog = new LanExportStatusDialog("Share mod on LAN", (package.Version.Length > 0 ? $"{package.Name} {package.Version}" : package.Name) + $" ({package.CheckNumber})",
+            transfer.DiscoverAsync, (peer, progress, token) => transfer.SendAsync(package, peer, progress, token));
+        dialog.ShowDialog(owner);
+    }
+
+    private async Task<CivilizationLanDecision> ReviewIncomingModAsync(ModLanOffer offer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _lanReviewGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var completion = new TaskCompletionSource<CivilizationLanDecision>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var closing = _onlineLifetime.Token.Register(() => completion.TrySetResult(new(CivilizationLanStatus.Denied, "Designer closed.")));
+                BeginInvoke(() =>
+                {
+                    if (_closingDesigner || IsDisposed || cancellationToken.IsCancellationRequested)
+                    {
+                        completion.TrySetResult(new(CivilizationLanStatus.Denied, "Offer cancelled."));
+                        return;
+                    }
+                    try
+                    {
+                        using var dialog = new ModLanReviewDialog(offer, ModLibrary.Default, FindGamePath(), IsEdmwRunning, cancellationToken);
+                        // The sender gets the answer when the mod is installed, not when the user closes the window.
+                        dialog.Decided += decision => completion.TrySetResult(decision);
+                        dialog.ShowDialog(this);
+                        completion.TrySetResult(dialog.Decision);
+                        if (dialog.ChangedFolder is not { } folder) return;
+                        _modsDialog?.RefreshMods();
+                        if (!ModLibrary.Same(folder, FindGamePath())) return;
+                        ShowActiveMod();
+                        _refreshCustomMaps?.Invoke();
+                        _civilizationEditorView?.LoadGameCatalog(folder);
+                    }
+                    catch (Exception error)
+                    {
+                        if (!completion.TrySetResult(new(CivilizationLanStatus.Failed, error.Message))) _status.Text = error.Message;
+                    }
+                });
+                return await completion.Task.ConfigureAwait(false);
+            }
+            finally { _lanReviewGate.Release(); }
+        }
+        catch (OperationCanceledException) { return new(CivilizationLanStatus.Denied, "Offer cancelled."); }
+        catch (Exception error) when (error is InvalidOperationException or ObjectDisposedException) { return new(CivilizationLanStatus.Failed, error.Message); }
     }
 
     /// <summary>Shows on the start screen with which mod the game starts.</summary>

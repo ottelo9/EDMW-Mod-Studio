@@ -18,13 +18,21 @@ internal sealed record GameModIdentity(string Name, string CheckNumber)
 }
 
 /// <summary>What the user is asked before a mod is added.</summary>
-internal sealed record ModInstallPlan(string Archive, string GameFolder, string Target, string Name, string Version, string Description, long Bytes);
+internal sealed record ModInstallPlan(string Archive, string GameFolder, string Target, string Name, string Version, string Description, long Bytes)
+{
+    /// <summary>The check number on the PC that shared the mod. The result here must have the same.</summary>
+    public string? CheckNumber { get; init; }
+    /// <summary>Whether the files are replaced in a copy that already exists.</summary>
+    public bool Update { get; init; }
+    public string InstalledVersion { get; init; } = "";
+    public string InstalledCheckNumber { get; init; } = "";
+}
 
 /// <summary>
 /// Keeps one copy of the game for each mod, so that the original game stays unchanged. Choosing a mod means choosing its
 /// folder as the game folder; everything else in Mod Studio follows from that.
 /// </summary>
-internal sealed class ModLibrary(string stateFile, string fallbackFolder)
+internal sealed partial class ModLibrary(string stateFile, string fallbackFolder)
 {
     private const string MarkerName = ".edmw-mod-studio-copy";
     private const int MaximumEntries = 20000;
@@ -82,14 +90,15 @@ internal sealed class ModLibrary(string stateFile, string fallbackFolder)
     /// <summary>Checks a ZIP file without changing anything.</summary>
     public ModInstallPlan Prepare(string archivePath)
     {
-        if (!IsOriginal(GameFolder)) throw new InvalidOperationException("Choose the folder of the original game in Settings first. Mod Studio copies it for the mod.");
-        var game = GameFolder!;
-        if (Civilizations.CivilizationPackageManager.ReadInstalled(game).Count > 0)
-            throw new InvalidOperationException("Civilization edits are installed in the original game. They change the same tables as a mod.\n\n" +
-                "Uninstall them first, add the mod, and install them again afterwards.");
+        var game = RequireOriginal();
+        RequireNoCivilizationEdits(game, "the original game");
         using var archive = ZipFile.OpenRead(archivePath);
-        var files = ReadContent(archive);
-        var info = GameMod.Check(ReadText(files["Data/edmw-mod.json"]), File.ReadAllBytes(Path.Combine(game, GameInstallationLocator.GameExecutableName)));
+        return PrepareNew(archivePath, game, ReadContent(archive));
+    }
+
+    private ModInstallPlan PrepareNew(string archivePath, string game, Dictionary<string, ZipArchiveEntry> files)
+    {
+        var info = GameMod.Check(ReadText(files[DefinitionName]), File.ReadAllBytes(Path.Combine(game, GameInstallationLocator.GameExecutableName)));
         if (Load(game).Any(mod => mod.Name.Equals(info.Name, StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException($"The mod \"{info.Name}\" is already in the list. Remove it before adding another version.");
         var bytes = FilesToCopy(game).Sum(file => file.Length) + files.Values.Sum(entry => entry.Length);
@@ -97,8 +106,12 @@ internal sealed class ModLibrary(string stateFile, string fallbackFolder)
     }
 
     /// <summary>Copies the game and unpacks the mod into the copy. Nothing is left behind when this fails or is cancelled.</summary>
-    public string Install(ModInstallPlan plan, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
+    public string Install(ModInstallPlan plan, IProgress<int>? progress = null, CancellationToken cancellationToken = default) =>
+        Exclusive(() => InstallNew(plan, progress, cancellationToken));
+
+    private string InstallNew(ModInstallPlan plan, IProgress<int>? progress, CancellationToken cancellationToken)
     {
+        if (plan.Update) throw new ArgumentException("The plan is an update.", nameof(plan));
         var target = Path.GetFullPath(plan.Target);
         if (Directory.Exists(target) || File.Exists(target)) throw new IOException($"The folder already exists: {target}");
         var parent = Path.GetDirectoryName(target)!;
@@ -134,12 +147,16 @@ internal sealed class ModLibrary(string stateFile, string fallbackFolder)
             }
             Directory.CreateDirectory(Path.Combine(staging, "Data", "Saved Games"));
             using (var archive = ZipFile.OpenRead(plan.Archive))
-                foreach (var (name, entry) in ReadContent(archive))
+            {
+                var files = ReadContent(archive);
+                foreach (var (name, entry) in files)
                 {
                     using var source = entry.Open();
-                    Copy(source, Path.Combine(staging, name.Replace('/', Path.DirectorySeparatorChar)), entry.Length);
+                    Copy(source, PathOf(staging, name), entry.Length);
                 }
-            GameMod.Load(staging, File.ReadAllBytes(Path.Combine(staging, GameInstallationLocator.GameExecutableName)));
+                WriteFileList(staging, files.Keys);
+            }
+            CheckResult(staging, plan.CheckNumber);
             File.WriteAllText(Path.Combine(staging, MarkerName), "EDMW Mod Studio created this copy of the game for a mod.");
             cancellationToken.ThrowIfCancellationRequested();
             Directory.Move(staging, target);
@@ -266,7 +283,7 @@ internal sealed class ModLibrary(string stateFile, string fallbackFolder)
     private static Dictionary<string, ZipArchiveEntry> ReadContent(ZipArchive archive)
     {
         if (archive.Entries.Count > MaximumEntries) throw new InvalidDataException("The ZIP file contains too many files.");
-        const string definition = "Data/edmw-mod.json";
+        const string definition = DefinitionName;
         var entries = archive.Entries.Select(entry => (Name: entry.FullName.Replace('\\', '/'), Entry: entry)).Where(item => !item.Name.EndsWith('/')).ToArray();
         var definitions = entries.Where(item => item.Name.Equals(definition, StringComparison.OrdinalIgnoreCase) ||
             item.Name.EndsWith("/" + definition, StringComparison.OrdinalIgnoreCase)).ToArray();

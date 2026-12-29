@@ -344,6 +344,7 @@ internal static class Program
             GameCameraPatch.Verify();
             GameMod.Verify();
             ModLibrary.Verify();
+            ModLibrary.VerifySharing();
             MainForm.VerifyModComparison();
             GraphicsFiles.Verify();
             DgVoodooPackage.Verify();

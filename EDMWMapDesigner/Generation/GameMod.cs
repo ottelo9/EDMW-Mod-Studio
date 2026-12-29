@@ -50,6 +50,9 @@ internal static class GameMod
         return InfoOf(Parse(File.ReadAllText(file.FullName)));
     }
 
+    /// <summary>What a mod says about itself, without checking its changes.</summary>
+    public static Info Describe(string text) => InfoOf(Parse(text));
+
     /// <summary>Checks that the mod can be used with this executable.</summary>
     public static Info Check(string text, byte[] executable)
     {

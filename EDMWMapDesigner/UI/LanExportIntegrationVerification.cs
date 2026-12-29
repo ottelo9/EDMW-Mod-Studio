@@ -87,7 +87,7 @@ internal static class LanExportIntegrationVerification
                     caption.BackColor == MedievalTheme.SurfaceRaised && caption.Controls.OfType<Label>().Single().ForeColor == MedievalTheme.GoldBright,
                     "Settings uses the shared border, dark caption and gold title styling.");
                 var civ = controls.OfType<CheckBox>().Single(control => control.Text == "Receive civ edits over LAN");
-                var maps = controls.OfType<CheckBox>().Single(control => control.Text == "Receive maps over LAN");
+                var maps = controls.OfType<CheckBox>().Single(control => control.Text == "Receive maps and mods over LAN");
                 var civPort = controls.OfType<NumericUpDown>().Single(control => control.AccessibleName == "LAN civilization receiver port");
                 var mapPort = controls.OfType<NumericUpDown>().Single(control => control.AccessibleName == "LAN map receiver port");
                 Require(civPort.Minimum == 1 && civPort.Maximum == 65535 && mapPort.Minimum == 1 && mapPort.Maximum == 65535,
