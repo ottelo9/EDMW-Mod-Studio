@@ -8,7 +8,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>EDMWMultiplayerInstaller</AssemblyName>
     <Product>EDMW Mod Studio</Product>
-    <Version>1.6.1</Version>
+    <Version>1.6.2</Version>
     <AssemblyVersion>1.6.1.0</AssemblyVersion>
     <FileVersion>1.6.1.0</FileVersion>
     <Title>EDMW Mod Studio Multiplayer Map Installer</Title>
