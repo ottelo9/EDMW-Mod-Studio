@@ -223,7 +223,7 @@ The additional units and the improved computer player are a separate mod. Its co
 
 `Generation/ModLibrary.cs` and `UI/ModsDialog.cs` (**Mods** on the start screen), approved by the user on 2026-12-29:
 
-- Each mod gets its own copy of the game folder, beside the original, or in `%LOCALAPPDATA%\EDMW Mod Studio\Mods` when that place is write-protected. Choosing a mod only changes the selected game folder, so all launch paths follow. The original is never changed.
+- Each mod gets its own copy of the game folder, named after the mod (requested by the user), beside the original, or in `%LOCALAPPDATA%\EDMW Mod Studio\Mods` when that place is write-protected. Choosing a mod only changes the selected game folder, so all launch paths follow. The original is never changed.
 - The list and the original folder are in `%LOCALAPPDATA%\EDMW Map Designer\mods.json`. A selected folder that already contains a mod is added by itself, and is never deleted. Only copies with the marker `.edmw-mod-studio-copy` are, through the recycle bin.
 - Civilization edits change the same tables as a mod, and their backups belong to one folder. A copy is therefore refused while such edits are installed in the original. Saved games, logs and the placed graphics files are not copied.
 - From a ZIP, only `Data/` is unpacked (also from a folder inside the ZIP, as in a download from GitHub). Programs and paths outside the folder are refused.

@@ -307,8 +307,8 @@ internal sealed partial class ModLibrary
             var folder = receiver.Install(plan);
             Require(Identify(folder).CheckNumber == first.CheckNumber && Plan(first) is { Update: true } same && same.InstalledCheckNumber == first.CheckNumber, "The shared mod differs.");
 
-            Put("b/Game - Shared/Data/Saved Games/mine.ees", "mine");
-            Put("b/Game - Shared/Data/maps/mine.map", "mine");
+            Put("b/Shared/Data/Saved Games/mine.ees", "mine");
+            Put("b/Shared/Data/maps/mine.map", "mine");
             Put("a/Mod/Data/edmw-mod.json", Definition("1.1"));
             Put("a/Mod/Data/db/dbobjects.dat", "original");
             Put("a/Mod/Data/db/dbfamily.dat", "changed family");
@@ -327,9 +327,9 @@ internal sealed partial class ModLibrary
             Require(State().SequenceEqual(before), "The previous files were not restored.");
             receiver.Update(update);
             Require(Identify(folder).CheckNumber == second.CheckNumber && !Directory.EnumerateDirectories(folder, ".edmw-update-*").Any(), "The update is not complete.");
-            Require(Text("b/Game - Shared/Data/db/dbobjects.dat") == "original" && Text("b/Game - Shared/Data/textures/a.sst") == "picture" &&
+            Require(Text("b/Shared/Data/db/dbobjects.dat") == "original" && Text("b/Shared/Data/textures/a.sst") == "picture" &&
                 !File.Exists(Path.Combine(folder, "Data", "units", "old.udf")), "Files of the previous version were left behind.");
-            Require(Text("b/Game - Shared/Data/Saved Games/mine.ees") == "mine" && Text("b/Game - Shared/Data/maps/mine.map") == "mine" &&
+            Require(Text("b/Shared/Data/Saved Games/mine.ees") == "mine" && Text("b/Shared/Data/maps/mine.map") == "mine" &&
                 Text("b/Game/Data/db/dbfamily.dat") == "family", "Files of the user were changed.");
             Require(receiver.Load(game).Single().Version == "1.1", "The list shows the previous version.");
 
@@ -339,9 +339,9 @@ internal sealed partial class ModLibrary
 
             // A folder made by hand is updated as well.
             File.Delete(Path.Combine(folder, FileListName));
-            Put("b/Game - Shared/Data/units/left.udf", "left");
+            Put("b/Shared/Data/units/left.udf", "left");
             receiver.Update(Plan(second, folder));
-            Require(!File.Exists(Path.Combine(folder, "Data", "units", "left.udf")) && Text("b/Game - Shared/Data/maps/mine.map") == "mine", "A folder without a list was not updated correctly.");
+            Require(!File.Exists(Path.Combine(folder, "Data", "units", "left.udf")) && Text("b/Shared/Data/maps/mine.map") == "mine", "A folder without a list was not updated correctly.");
 
             VerifyTransfer(second);
         }

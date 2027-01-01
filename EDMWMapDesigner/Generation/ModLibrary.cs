@@ -316,11 +316,12 @@ internal sealed partial class ModLibrary(string stateFile, string fallbackFolder
         return new UTF8Encoding(false).GetString(content).TrimStart('\uFEFF');
     }
 
-    /// <summary>A new folder beside the game, or in the user profile when that place is write-protected.</summary>
+    /// <summary>A new folder with the name of the mod beside the game, or in the user profile when that place is write-protected.</summary>
     private string ChooseTarget(string game, string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        var folder = $"{Path.GetFileName(game)} - {new string(Clean(name, 60).Select(letter => invalid.Contains(letter) ? '_' : letter).ToArray()).TrimEnd('.', ' ')}".TrimStart(' ', '-');
+        var folder = new string(Clean(name, 60).Select(letter => invalid.Contains(letter) ? '_' : letter).ToArray()).TrimEnd('.', ' ');
+        if (folder.Length == 0) folder = "Mod";
         var parent = Path.GetDirectoryName(game);
         if (parent is null || !IsWritable(parent)) parent = fallbackFolder;
         var target = Path.Combine(parent, folder);
@@ -406,7 +407,7 @@ internal sealed partial class ModLibrary(string stateFile, string fallbackFolder
 
             var plan = library.Prepare(Zip("good", ("pack/Data/edmw-mod.json", Definition("My: Mod")), ("pack/Data/db/dbobjects.dat", "modded"),
                 ("pack/Data/units/new.udf", "unit"), ("pack/tools/build.exe", "ignored"), ("other/readme.txt", "ignored")));
-            Require(plan.Name == "My: Mod" && plan.Version == "2.0" && Path.GetFileName(plan.Target) == "Game - My_ Mod", "The mod was not described correctly.");
+            Require(plan.Name == "My: Mod" && plan.Version == "2.0" && Path.GetFileName(plan.Target) == "My_ Mod", "The mod was not described correctly.");
             var folder = library.Install(plan);
             string Text(string path) => File.ReadAllText(Path.Combine(folder, path));
             Require(Text("Data/db/dbobjects.dat") == "modded" && Text("Data/db/dbfamily.dat") == "family" && Text("Data/units/new.udf") == "unit", "The mod was not unpacked into the copy.");
