@@ -348,6 +348,7 @@ public sealed partial class MapLanPackage
             map.ManualPlayerStarts.Add(new() { PlayerSlot = starts[index],
                 X = BinaryPrimitives.ReadInt32LittleEndian(starts.AsSpan(index + 2, 4)), Y = BinaryPrimitives.ReadInt32LittleEndian(starts.AsSpan(index + 6, 4)) });
         }
+        map.StartsByPlayerNumber = starts.Length > 0 && (flags & AnchorPackage.LobbyStartsFlag) == 0;
         map.Validate();
         if (!map.CliffMask.AsSpan().SequenceEqual(cliffs.Length == 0 ? new byte[count] : cliffs) ||
             AnchorPackage.MapId(map) != mapId || AnchorPackage.PlacementFlagsFor(map) != flags)

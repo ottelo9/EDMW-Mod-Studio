@@ -1182,7 +1182,8 @@ bool LoadAnchorData(uint32_t id, AnchorData& data) {
 
     const uint64_t count = static_cast<uint64_t>(data.header.width) * data.header.height;
     valid = valid && (version7 || version6 || version5 || version4 || version3 || version2 || legacy) && data.header.mapId == id &&
-            ((data.flags & (edmw::kForcedElevationCliffMaskFlag | edmw::kResourceAmountsFlag)) == 0 || version7) &&
+            ((data.flags & (edmw::kForcedElevationCliffMaskFlag | edmw::kResourceAmountsFlag |
+                            edmw::kLobbyStartsFlag)) == 0 || version7) &&
             data.header.width >= 8 && data.header.width <= 512 &&
             data.header.height >= 8 && data.header.height <= 512 && count <= 512ull * 512ull;
     if (valid) {
@@ -1242,7 +1243,7 @@ bool LoadAnchorData(uint32_t id, AnchorData& data) {
                         kManualPlayerStartPlacementFlag |
                         kManualFaunaPlacementFlag | edmw::kPreserveCoastlineFlag |
                         edmw::kForcedElevationCliffMaskFlag |
-                        edmw::kResourceAmountsFlag)) != 0) return false;
+                        edmw::kResourceAmountsFlag | edmw::kLobbyStartsFlag)) != 0) return false;
     for (const uint8_t value : data.terrain) if (value > 7) return false;
     for (const uint8_t value : data.roles) if (value > 4) return false;
     for (size_t index = 0; index < data.elevation.size(); ++index)
@@ -3126,6 +3127,38 @@ float MinimumSafeAlignmentClearance(edmw::AlignmentTarget target,
     return std::ceil((std::max)(6.0f, (std::min)(10.0f, extent * 0.025f)));
 }
 
+// The rows of the lobby. Each begins with its type: 0 to 2 for a computer, this or another player,
+// larger values for an open or closed row. The game creates its players from them in this order.
+constexpr uintptr_t kLobbyRowsRva = 0x59F480;
+constexpr size_t kLobbyRowSize = 0x44;
+
+// Replaces the player numbers by lobby slots, for maps that were exported with this rule.
+void BindPlayersToLobbySlots(const AnchorData& data, std::vector<PositionBinding>& bindings) {
+    if ((data.flags & edmw::kLobbyStartsFlag) == 0) return;
+    HMODULE executable = nullptr;
+    if (!KnownExecutableBuild(executable)) return;
+    const auto* rows = reinterpret_cast<const uint8_t*>(executable) + kLobbyRowsRva;
+    if (!IsAccessibleRange(rows, edmw::kLobbyRows * kLobbyRowSize, false)) return;
+
+    int32_t types[edmw::kLobbyRows] = {};
+    for (size_t row = 0; row < edmw::kLobbyRows; ++row)
+        types[row] = ReadGame<int32_t>(rows, row * kLobbyRowSize);
+    int32_t playerCount = 0;
+    for (const auto& binding : bindings)
+        if (!binding.neutral) playerCount = (std::max)(playerCount, binding.playerSlot);
+    int32_t slots[edmw::kLobbyRows + 1] = {};
+    if (!edmw::LobbySlotsOfPlayers(types, playerCount, slots)) {
+        Trace("Lobby rows do not match the players", static_cast<uint32_t>(playerCount));
+        return;
+    }
+    for (auto& binding : bindings)
+        if (!binding.neutral && binding.playerSlot > 0) {
+            Trace("Player and lobby slot", PackDimensions(
+                binding.playerSlot, slots[binding.playerSlot]));
+            binding.playerSlot = slots[binding.playerSlot];
+        }
+}
+
 bool ApplyManualPlayerStarts(void* context, const AnchorData& data) {
     if ((data.flags & kManualPlayerStartPlacementFlag) == 0 || data.playerStarts.empty())
         return true;
@@ -3134,6 +3167,7 @@ bool ApplyManualPlayerStarts(void* context, const AnchorData& data) {
     int worldWidth = 0;
     int worldHeight = 0;
     if (!ReadPositionBindings(context, bindings, worldWidth, worldHeight)) return false;
+    BindPlayersToLobbySlots(data, bindings);
 
     std::vector<uint8_t> playableCells;
     if (!ReadPlayableWorldMask(context, worldWidth, worldHeight, playableCells)) return false;
@@ -3211,6 +3245,7 @@ bool AlignGeneratedPositions(void* context, uint32_t id, edmw::AlignmentTarget t
             Trace("Position vector unavailable", id);
             return false;
         }
+        BindPlayersToLobbySlots(data, bindings);
 
         std::vector<uint8_t> playableCells;
         if (!ReadPlayableWorldMask(context, worldWidth, worldHeight, playableCells)) {

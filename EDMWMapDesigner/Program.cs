@@ -443,6 +443,7 @@ internal static class Program
             VerifyGenerationSeedMetadata();
             VerifyCoastlinePolicyPersistence();
             VerifyResourceAmounts();
+            VerifyLobbyStarts();
             VerifyUsStateBrushes();
             VerifyUsStateFeatures();
             VerifyCliffPersistence();
@@ -1501,6 +1502,23 @@ internal static class Program
             }
         }
         finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    private static void VerifyLobbyStarts()
+    {
+        var project = MapProject.CreateDefault(16);
+        var flag = AnchorPackage.LobbyStartsFlag;
+        if ((AnchorPackage.PlacementFlagsFor(project) & flag) != 0)
+            throw new InvalidOperationException("A map without player starts was bound to the lobby slots.");
+        project[4, 4] = TerrainKind.Grassland;
+        project.ManualPlayerStarts.Add(new ManualPlayerStart { PlayerSlot = 4, X = 4, Y = 4 });
+        var older = project.Clone();
+        older.StartsByPlayerNumber = true;
+        if ((AnchorPackage.PlacementFlagsFor(project) & flag) == 0 ||
+            (AnchorPackage.PlacementFlagsFor(older) & flag) != 0 ||
+            AnchorPackage.MapId(project) == AnchorPackage.MapId(older) ||
+            AnchorPackage.MapId(older.Clone()) != AnchorPackage.MapId(older))
+            throw new InvalidOperationException("Maps with and without bound lobby slots are not told apart.");
     }
 
     private static void VerifySeededMapVariety()

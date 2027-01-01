@@ -122,6 +122,14 @@ Read from the disassembly. The user confirmed that the game starts in a window w
 - The map's own generator DLL applies them (`PrepareResourceAmounts` in `EDMWAnchored.cpp`). It redirects the call at `0x593600` for one match, restores it, runs the original function, and then scales the units of the neutral player: resource type 2 food, 3 wood, 4 stone, 5 gold. The game calls this after generating the map and not for saved games.
 - All players have the same map files and the scaling uses integers, so their amounts are equal. Mod Studio versions without this setting reject such a map over LAN.
 
+## Player starts and lobby slots
+
+Read from the disassembly. Tried in the game on 2027-01-01 with one computer player in slot 4 and slots 2 and 3 closed; not with several PCs.
+
+- The rows of the lobby are at `0x99F480` (16 rows of `0x44` bytes, type first: 0 computer, 1 and 2 players, 3 and 4 not occupied). `0x5862FC` creates the players from them in order and numbers only the occupied ones, so a player in slot 4 is player 2 when 2 and 3 are empty. Reported by the user, whose opponent started on the wrong island.
+- Flag `0x80` of the `.edmwa` payload makes the generator DLL translate the player numbers into slots (`BindPlayersToLobbySlots`). When the occupied rows do not match the number of players, the numbers are used as before.
+- Every new export of a map with placed starts has the flag, and therefore a new map ID. Without it, PCs with an older DLL for the same ID would place the players elsewhere. Maps installed by 1.6.3 and older keep their ID and their behavior (`MapProject.StartsByPlayerNumber`), also when they are shared.
+
 ## Multiplayer timing and the lag symbol
 
 Read from the disassembly; the rate rule was confirmed by a measurement (below), the reporting of lagging players was not. The host (`NESynchronousServer` in `Low-Level Engine.dll`, object pointer at `0x99fd8c`) sends a communications tick at a send interval (`+0x1b4`) and tells all PCs how many simulation ticks per second to run (`+0x217`). It reports lagging players with the message "Lag Status" (`0x5143cd`), presumably shown as the blue snail. There are two causes:

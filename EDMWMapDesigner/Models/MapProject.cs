@@ -24,6 +24,10 @@ public sealed class MapProject
     public ResourceAmounts? ResourceAmounts { get; set; }
     public List<ManualResource> ManualResources { get; set; } = [];
     public List<ManualPlayerStart> ManualPlayerStarts { get; set; } = [];
+    // Only for installed maps of version 1.6.3 and older: there, a start belongs to the number of the
+    // player, which skips empty lobby slots. Every new export uses the lobby slots.
+    [JsonIgnore]
+    public bool StartsByPlayerNumber { get; set; }
     public int[] Cells { get; set; } = [];
     public byte[] ComponentRoles { get; set; } = [];
     public byte[] RampMask { get; set; } = [];
@@ -95,6 +99,7 @@ public sealed class MapProject
         ResourceAmounts = ResourceAmounts,
         ManualResources = ManualResources.Select(resource => resource.Clone()).ToList(),
         ManualPlayerStarts = ManualPlayerStarts.Select(start => start.Clone()).ToList(),
+        StartsByPlayerNumber = StartsByPlayerNumber,
         Cells = (int[])Cells.Clone(),
         ComponentRoles = (byte[])ComponentRoles.Clone(),
         RampMask = (byte[])RampMask.Clone(),

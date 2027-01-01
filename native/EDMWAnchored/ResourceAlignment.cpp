@@ -1485,6 +1485,17 @@ bool IsManualFaunaPlacementEnabled(uint32_t flags) {
     return (flags & kManualFaunaPlacementFlag) != 0;
 }
 
+bool LobbySlotsOfPlayers(const int32_t (&rowTypes)[kLobbyRows], int32_t playerCount,
+                         int32_t (&slots)[kLobbyRows + 1]) {
+    int32_t found[kLobbyRows + 1] = {};
+    int32_t player = 0;
+    for (size_t row = 0; row < kLobbyRows; ++row)
+        if (IsOccupiedLobbyRow(rowTypes[row])) found[++player] = static_cast<int32_t>(row) + 1;
+    if (player == 0 || player != playerCount) return false;
+    std::copy(std::begin(found), std::end(found), std::begin(slots));
+    return true;
+}
+
 bool IsManualFishCellEligible(
     const float* heights,
     const uint8_t* liveLand,

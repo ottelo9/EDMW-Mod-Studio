@@ -18,7 +18,8 @@ public static class AnchorPackage
     public const uint PreserveCoastlineFlag = 0x00000010;
     public const uint ForcedCliffMaskFlag = 0x00000020;
     public const uint ResourceAmountsFlag = 0x00000040;
-    public const uint KnownFlags = 0x0000007F;
+    public const uint LobbyStartsFlag = 0x00000080;
+    public const uint KnownFlags = 0x000000FF;
     private const uint ExistingPlacementFlags = PaintedTreeMaskFlag |
                                                  ManualResourcePlacementFlag |
                                                  ManualPlayerStartPlacementFlag;
@@ -54,6 +55,7 @@ public static class AnchorPackage
             hash.AppendData([(byte)ResourceAmountsFlag]);
             hash.AppendData(amounts.ToBytes());
         }
+        if (UsesLobbyStarts(map)) hash.AppendData([(byte)LobbyStartsFlag]);
         var id = BitConverter.ToUInt32(hash.GetHashAndReset()) & IdMask;
         return id == 0 ? 1u : id;
     }
@@ -77,8 +79,12 @@ public static class AnchorPackage
         if (map.PreserveCoastline) flags |= PreserveCoastlineFlag;
         if (map.CliffMask.Any(value => value != 0)) flags |= ForcedCliffMaskFlag;
         if (map.ResourceAmounts is not null) flags |= ResourceAmountsFlag;
+        if (UsesLobbyStarts(map)) flags |= LobbyStartsFlag;
         return flags;
     }
+
+    private static bool UsesLobbyStarts(MapProject map) =>
+        map.ManualPlayerStarts.Count > 0 && !map.StartsByPlayerNumber;
 
     public static string GeneratorName(uint mapId)
     {

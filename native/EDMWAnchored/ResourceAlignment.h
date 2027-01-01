@@ -123,6 +123,14 @@ struct CliffHeightSummary {
 constexpr uint32_t kPreserveCoastlineFlag = 0x00000010u;
 constexpr uint32_t kForcedElevationCliffMaskFlag = 0x00000020u;
 constexpr uint32_t kResourceAmountsFlag = 0x00000040u;
+constexpr uint32_t kLobbyStartsFlag = 0x00000080u;
+
+// The game numbers the players of a match without gaps, so a player in lobby slot 4 may be player 2.
+// slots[player] becomes the lobby slot. False, and slots unchanged, when the rows do not fit.
+constexpr size_t kLobbyRows = 16;
+constexpr bool IsOccupiedLobbyRow(int32_t type) { return type >= 0 && type <= 2; }
+bool LobbySlotsOfPlayers(const int32_t (&rowTypes)[kLobbyRows], int32_t playerCount,
+                         int32_t (&slots)[kLobbyRows + 1]);
 
 // Percentages in payload order. Resource types are those of the game's object data.
 struct ResourceAmounts {

@@ -1208,10 +1208,22 @@ bool TestResourceAmounts() {
                "resource amounts scale with rounding and stay in range");
 }
 
+bool TestLobbySlots() {
+    // Slots 1 and 4 are taken, 2 is open, 3 is closed.
+    const int32_t rows[edmw::kLobbyRows] = {1, 4, 3, 0, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3};
+    int32_t slots[edmw::kLobbyRows + 1] = {};
+    int32_t unchanged[edmw::kLobbyRows + 1] = {};
+    return Expect(edmw::LobbySlotsOfPlayers(rows, 2, slots) && slots[1] == 1 && slots[2] == 4 &&
+               slots[3] == 0, "players keep their lobby slot when slots between them are empty") &&
+        Expect(!edmw::LobbySlotsOfPlayers(rows, 3, unchanged) && unchanged[1] == 0,
+               "lobby rows that do not fit the players are ignored");
+}
+
 }  // namespace
 
 int main() {
     if (!TestResourceAmounts() ||
+        !TestLobbySlots() ||
         !TestAsymmetricProjection() ||
         !TestHeightGridBoundaryEncodingIsExactlyOneTranspose() ||
         !TestAsymmetricSurfaceProjectionMirrorsEditorY() ||
